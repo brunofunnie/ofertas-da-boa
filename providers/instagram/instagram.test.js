@@ -39,5 +39,7 @@ test('extrai ofertas de vários posts e dos stories sem repetir imagens', async 
     assert.deepEqual(offers.map(o => o.url), ['https://www.instagram.com/p/A/','https://www.instagram.com/p/A/','https://www.instagram.com/stories/doma/']);
     assert.match(prompts[0], /Válido até sexta/); assert.doesNotMatch(prompts[2], /legenda/);
     await assert.rejects(fetchInstagramOffers('doma', {collect:async () => ({posts:[{url:'x',caption:'',images:['https://evil.example/1.jpg']}],stories:[]})}), /inválido/);
+    const partial = await fetchInstagramOffers('doma', {collect:async () => ({posts:[{url:'https://www.instagram.com/p/B/',caption:'',images:['https://evil.example/1.jpg','https://scontent.cdninstagram.com/4.jpg']}],stories:[]})});
+    assert.equal(partial.length, 1); assert.deepEqual(partial.warnings, ['Instagram: 1 imagem não lida']);
   } finally { globalThis.fetch = original; if (key === undefined) delete process.env.GEMINI_API_KEY; else process.env.GEMINI_API_KEY = key; }
 });

@@ -135,14 +135,22 @@ async function downloadImage(url) {
 
 export async function fetchInstagramOffers(username, options = {}) {
   const media = await (options.collect || collectInstagramMedia)(username, options);
-  const date = today(), offers = [], seen = new Set();
+  const date = today(), offers = [], failures = [], seen = new Set();
   const sources = [...media.posts, ...(media.stories.length ? [{url:`https://www.instagram.com/stories/${username}/`, caption:'', images:media.stories}] : [])];
   for (const source of sources) for (const url of source.images) {
     if (seen.has(url)) continue;
     seen.add(url);
-    const {bytes, mime} = await downloadImage(url);
-    offers.push(...await extractFlyerImage(bytes, mime, source.url, date, {requirePromotion:true, caption:source.caption}));
+    // Uma imagem que falha não descarta as outras: as lidas continuam valendo e a falhada volta na próxima atualização.
+    try {
+      const {bytes, mime} = await downloadImage(url);
+      offers.push(...await extractFlyerImage(bytes, mime, source.url, date, {requirePromotion:true, caption:source.caption}));
+    } catch (error) {
+      failures.push(error);
+      console.error(JSON.stringify({type:'error',at:new Date().toISOString(),scope:'instagram',detail:`Falha ao ler imagem de ${source.url}: ${error.message}`}));
+    }
   }
+  if (failures.length && !offers.length) throw failures[0];
+  if (failures.length) Object.defineProperty(offers, 'warnings', {value:[`Instagram: ${failures.length} ${failures.length === 1 ? 'imagem não lida' : 'imagens não lidas'}`]});
   return offers;
 }
 

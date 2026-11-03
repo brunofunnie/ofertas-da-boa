@@ -1,17 +1,22 @@
 import { DatabaseSync } from 'node:sqlite';
+import { gzipSync } from 'node:zlib';
 import { createServer } from 'node:http';
 import { readFile, mkdir, writeFile, rename, unlink } from 'node:fs/promises';
 import { resolve, extname, dirname } from 'node:path';
 import { randomUUID, createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { isIP } from 'node:net';
-import { productKey } from './matcher.js';
+import { productKey, keyParts, similarKey } from './matcher.js';
 import {createImageStore, downloadImage} from './image-store.js';
 import {startRefreshScheduler} from './scheduler.js';
 import { providers } from './providers/index.js';
 import { cookiesPath, normalizeCookies } from './providers/instagram/index.js';
 import { warning } from './providers/status.js';
-import {publicConfig, saveConfig, modelConfig, listModels} from './ai/index.js';
+import sharp from 'sharp';
+import { knownNames, parseFlyer } from './providers/flyer.js';
+import { audit as aiAudit, auditScope, readImage } from './ai/index.js';
+import { ocrWords, refineBoxes } from './ai/ocr.js';
+import {publicConfig, saveConfig, modelConfig, listModels, savePreset, deletePreset, applyPreset, presetConfig} from './ai/index.js';
 import {createGoogleAuth, getSession, destroySession} from './auth/index.js';
 export { parseTauste } from './providers/tauste/index.js';
 
@@ -39,6 +44,14 @@ function validImportedOffer(offer,today=todayInBrazil()) {
   const club = Number.isSafeInteger(offer.club_price) && offer.club_price > 0 && offer.club_price < offer.price ? offer.club_price : null;
   return {...offer,name:offer.name.trim(),club_price:club};
 }
+function parseExtraction(text) {
+  if (typeof text !== 'string') return {products:[],invalid:false};
+  let data; try { data=JSON.parse(text.trim().replace(/^```(?:json)?\s*/i,'').replace(/\s*```$/,'')); } catch { return {products:[],invalid:true}; }
+  const number=value => typeof value === 'number' && Number.isFinite(value) ? value : null;
+  const box=value => Array.isArray(value) && value.length === 4 && value.every(n => typeof n === 'number' && n >= 0 && n <= 1000) && value[0] < value[2] && value[1] < value[3] ? value.map(Math.round) : null;
+  const products=Array.isArray(data?.products) ? data.products.filter(item => item && typeof item === 'object').map(item => ({name:typeof item.name === 'string' ? item.name.slice(0,200) : '',price:number(item.price),club_price:number(item.club_price),price_unit:item.price_unit === 'kg' ? 'kg' : 'un',box:box(item.box)})) : [];
+  return {products,invalid:false,valid_from:typeof data?.valid_from === 'string' ? data.valid_from : null,valid_until:typeof data?.valid_until === 'string' ? data.valid_until : null,is_promotion:typeof data?.is_promotion === 'boolean' ? data.is_promotion : null};
+}
 export class Database {
   constructor(path) {
     this.db = new DatabaseSync(path);
@@ -47,6 +60,9 @@ export class Database {
       CREATE TABLE IF NOT EXISTS lists(id INTEGER PRIMARY KEY, name TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS users(id TEXT PRIMARY KEY, email TEXT NOT NULL, name TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS app_settings(key TEXT PRIMARY KEY, value INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS extraction_images(hash TEXT PRIMARY KEY, mime TEXT NOT NULL, bytes BLOB NOT NULL, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, degraded INTEGER NOT NULL DEFAULT 0);
+      CREATE TABLE IF NOT EXISTS extraction_log(id INTEGER PRIMARY KEY, store TEXT NOT NULL, source TEXT NOT NULL DEFAULT '', image_hash TEXT NOT NULL, model TEXT NOT NULL DEFAULT '', response TEXT, error TEXT, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, state TEXT NOT NULL DEFAULT 'active', prompt TEXT);
+      CREATE INDEX IF NOT EXISTS extraction_log_store ON extraction_log(store, id);
       CREATE TABLE IF NOT EXISTS auth_sessions(token_hash TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, expires_at INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS items(list_id INTEGER NOT NULL, offer_id INTEGER NOT NULL, checked INTEGER DEFAULT 0, PRIMARY KEY(list_id,offer_id), FOREIGN KEY(list_id) REFERENCES lists(id) ON DELETE CASCADE, FOREIGN KEY(offer_id) REFERENCES offers(id));
       CREATE TABLE IF NOT EXISTS sources(store TEXT PRIMARY KEY, status TEXT, updated TEXT);
@@ -78,6 +94,12 @@ export class Database {
     if (!columns.has('extracted')) this.db.exec('ALTER TABLE offers ADD COLUMN extracted INTEGER NOT NULL DEFAULT 0');
     if (!columns.has('valid_until')) this.db.exec('ALTER TABLE offers ADD COLUMN valid_until TEXT');
     if (!columns.has('club_price')) this.db.exec('ALTER TABLE offers ADD COLUMN club_price INTEGER');
+    if (!columns.has('extraction_id')) this.db.exec('ALTER TABLE offers ADD COLUMN extraction_id INTEGER');
+    if (!this.db.prepare('PRAGMA table_info(extraction_images)').all().some(c => c.name === 'degraded')) this.db.exec('ALTER TABLE extraction_images ADD COLUMN degraded INTEGER NOT NULL DEFAULT 0');
+    if (!this.db.prepare('PRAGMA table_info(extraction_images)').all().some(c => c.name === 'ocr')) this.db.exec('ALTER TABLE extraction_images ADD COLUMN ocr TEXT');
+    const logColumns = new Set(this.db.prepare('PRAGMA table_info(extraction_log)').all().map(c => c.name));
+    if (!logColumns.has('state')) this.db.exec("ALTER TABLE extraction_log ADD COLUMN state TEXT NOT NULL DEFAULT 'active'");
+    if (!logColumns.has('prompt')) this.db.exec('ALTER TABLE extraction_log ADD COLUMN prompt TEXT');
     if (!columns.has('condition')) this.db.exec("ALTER TABLE offers ADD COLUMN condition TEXT NOT NULL DEFAULT ''");
     this.db.exec('CREATE TABLE IF NOT EXISTS products(id INTEGER PRIMARY KEY, product_key TEXT NOT NULL UNIQUE, name TEXT NOT NULL, category TEXT NOT NULL, image_url TEXT, image_source TEXT)');
     const productColumns = new Set(this.db.prepare('PRAGMA table_info(products)').all().map(c=>c.name));
@@ -110,22 +132,144 @@ export class Database {
       this.db.exec('COMMIT');
     } catch (error) { this.db.exec('ROLLBACK'); throw error; }
     this.importPendingOffers();
+    this.mergeSimilarProducts();
+    this.dedupeExtractedOffers();
+  }
+  matchProduct(key) {
+    const exact=this.db.prepare('SELECT id,product_key FROM products WHERE product_key=?').get(key) || this.db.prepare('SELECT products.id,products.product_key FROM product_aliases JOIN products ON products.id=product_aliases.product_id WHERE product_aliases.alias=?').get(key);
+    if (exact) return exact;
+    const amounts=keyParts(key).amounts; if (!amounts) return null;
+    const candidates=this.db.prepare('SELECT id,product_key AS key FROM products WHERE product_key LIKE ? UNION ALL SELECT product_id,alias FROM product_aliases WHERE alias LIKE ? ORDER BY 1').all(`% ${amounts}`,`% ${amounts}`);
+    const match=similarKey(key, candidates.map(c => c.key)); if (!match) return null;
+    const product=candidates.find(c => c.key===match);
+    this.db.prepare('INSERT OR IGNORE INTO product_aliases(alias,product_id) VALUES(?,?)').run(key,product.id);
+    return this.db.prepare('SELECT id,product_key FROM products WHERE id=?').get(product.id);
+  }
+  recordExtraction({store, state = 'active', source, model, prompt, bytes, mime, response, error}) {
+    if (!Buffer.isBuffer(bytes) || !bytes.length) return null;
+    const hash=createHash('sha256').update(bytes).digest('hex'); store=String(store || ''); model=String(model || '').slice(0,200);
+    this.db.exec('BEGIN');
+    try {
+      this.db.prepare('INSERT OR IGNORE INTO extraction_images(hash,mime,bytes) VALUES(?,?,?)').run(hash,String(mime || ''),bytes);
+      // Uma leitura por imagem e modelo: a nova substitui a anterior, herdando a auditoria; uma leitura aprovada só sai quando a nova também for ativa.
+      const previous=this.db.prepare("SELECT id,state FROM extraction_log WHERE image_hash=? AND store=? AND model=? AND state!='replaced' ORDER BY id DESC LIMIT 1").get(hash,store,model);
+      if (state !== 'audit') state = previous?.state === 'audit' ? 'audit' : 'active';
+      const id=Number(this.db.prepare('INSERT INTO extraction_log(store,state,source,image_hash,model,prompt,response,error) VALUES(?,?,?,?,?,?,?,?)').run(store,state,String(source || '').slice(0,500),hash,model,typeof prompt === 'string' ? prompt.slice(0,20000) : null,typeof response === 'string' ? response.slice(0,200000) : null,error ? String(error).slice(0,500) : null).lastInsertRowid);
+      if (previous && !error && (previous.state !== 'active' || state === 'active')) { this.db.prepare('UPDATE offers SET extraction_id=? WHERE extraction_id=?').run(id,previous.id); this.db.prepare('DELETE FROM extraction_log WHERE id=?').run(previous.id); }
+      // ponytail: retenção fixa de 30 dias, exceto reprovadas, que mantêm o bloqueio; imagens sem leitura associada saem junto.
+      this.db.exec("DELETE FROM extraction_log WHERE created_at < datetime('now','-30 days') AND state!='rejected'; DELETE FROM extraction_images WHERE hash NOT IN (SELECT image_hash FROM extraction_log)");
+      this.db.exec('COMMIT');
+      return id;
+    } catch (error) { this.db.exec('ROLLBACK'); throw error; }
+  }
+  setExtractionState(id, state) {
+    const run=this.db.prepare('SELECT * FROM extraction_log WHERE id=?').get(id);
+    if (!run) throw Error('Leitura não encontrada.');
+    if (!['active','audit','rejected'].includes(state)) throw Error('Estado inválido.');
+    this.db.exec('BEGIN');
+    try {
+      let saved=0;
+      if (state !== 'active') this.db.prepare('UPDATE extraction_log SET state=? WHERE id=?').run(state,id);
+      else {
+        this.db.prepare("UPDATE extraction_log SET state='replaced' WHERE image_hash=? AND store=? AND id!=? AND state='active'").run(run.image_hash,run.store,id);
+        this.db.prepare("UPDATE extraction_log SET state='active' WHERE id=?").run(id);
+        // ponytail: a aprovação usa o parse genérico do folheto; ajustes por fornecedor (quantidade mínima do clube, filtro de promoção) não se aplicam aqui.
+        let data=null; try { data=JSON.parse(String(run.response || '').trim().replace(/^```(?:json)?\s*/i,'').replace(/\s*```$/,'')); } catch { data=null; }
+        const offers=parseFlyer(data,run.source,todayInBrazil()).map(offer => validImportedOffer({...offer,extraction_id:id})).filter(Boolean);
+        if (offers.length) this.saveOffers(run.store,offers,{transaction:false});
+        saved=offers.length;
+      }
+      this.db.exec('COMMIT');
+      return {state,saved};
+    } catch (error) { this.db.exec('ROLLBACK'); throw error; }
+  }
+  // ponytail: reuso por SHA ignora modelo e prompt; trocar o modelo padrão só vale para imagens novas, as antigas exigem reexecução manual.
+  reusableExtraction({store, bytes}) {
+    const runs=this.db.prepare("SELECT id,state,response FROM extraction_log WHERE image_hash=? AND store=? AND state IN ('active','audit','rejected') ORDER BY id DESC").all(createHash('sha256').update(bytes).digest('hex'),String(store || ''));
+    const usable=state => runs.find(run => run.state === state && typeof run.response === 'string' && !parseExtraction(run.response).invalid);
+    const active=usable('active');
+    if (active) return active;
+    if (runs.some(run => run.state === 'rejected')) return {id:null,response:'{"products":[]}'};
+    return usable('audit') || null;
+  }
+  // Reprovada guarda só uma amostra como prova; o SHA do original continua sendo a chave do bloqueio.
+  async degradeRejectedImage(id) {
+    const inUse="EXISTS(SELECT 1 FROM extraction_log l WHERE l.image_hash=extraction_images.hash AND l.state IN ('active','audit') AND l.response IS NOT NULL)";
+    const image=this.db.prepare(`SELECT hash,bytes FROM extraction_images WHERE degraded=0 AND mime LIKE 'image/%' AND NOT ${inUse} AND hash=(SELECT image_hash FROM extraction_log WHERE id=? AND state='rejected')`).get(id);
+    if (!image) return false;
+    const sample=await sharp(Buffer.from(image.bytes)).resize({width:480,withoutEnlargement:true}).jpeg({quality:35}).toBuffer();
+    return Number(this.db.prepare(`UPDATE extraction_images SET bytes=?,mime='image/jpeg',degraded=1 WHERE hash=? AND degraded=0 AND NOT ${inUse}`).run(sample,image.hash).changes)>0;
+  }
+  extractionForRerun(id) { const row=this.db.prepare('SELECT l.id,l.store,l.source,l.prompt,i.degraded,i.bytes,i.mime FROM extraction_log l JOIN extraction_images i ON i.hash=l.image_hash WHERE l.id=?').get(id); return row ? {...row,bytes:Buffer.from(row.bytes)} : null; }
+  extractions({store = '', before = 0, limit = 20} = {}) {
+    const rows=this.db.prepare(`SELECT l.id,l.store,l.state,l.source,l.image_hash,l.model,l.response,l.error,l.created_at,i.degraded,i.ocr,i.mime FROM extraction_log l JOIN extraction_images i ON i.hash=l.image_hash WHERE (?='' OR l.store=?) AND (?=0 OR l.id<?) ORDER BY l.id DESC LIMIT ?`).all(store,store,before,before,limit);
+    // Resposta e OCR não mudam depois de gravados, e casar nomes custa ~10ms por leitura na lista inteira.
+    const refined=(id, products, ocr) => { if (!ocr) return products; const key=`${id}:${ocr.length}`; if (!this.refinedBoxes.has(key)) this.refinedBoxes.set(key,refineBoxes(products,JSON.parse(ocr))); return this.refinedBoxes.get(key); };
+    return rows.map(({response, degraded, ocr, ...row}) => { const parsed=parseExtraction(response); return {...row, degraded:!!degraded, ...parsed, products:refined(row.id,parsed.products,ocr)}; });
+  }
+  refinedBoxes=new Map();
+  pendingOcr() { return this.db.prepare("SELECT hash,bytes FROM extraction_images WHERE ocr IS NULL AND degraded=0 AND mime LIKE 'image/%' LIMIT 1").get() || null; }
+  saveOcr(hash, words) { this.db.prepare('UPDATE extraction_images SET ocr=? WHERE hash=?').run(JSON.stringify(words),hash); }
+  extractionImage(hash) { return this.db.prepare('SELECT mime,bytes FROM extraction_images WHERE hash=?').get(hash) || null; }
+  mergeProduct(from, into) {
+    const source=this.db.prepare('SELECT * FROM products WHERE id=?').get(from), target=this.db.prepare('SELECT * FROM products WHERE id=?').get(into);
+    if (!source || !target || from===into) return;
+    this.db.prepare('UPDATE offers SET product_id=?,product_key=? WHERE product_id=?').run(into,target.product_key,from);
+    this.db.prepare('UPDATE price_history SET product_id=?,product_key=? WHERE product_id=? OR product_key=?').run(into,target.product_key,from,source.product_key);
+    this.db.prepare('UPDATE OR IGNORE product_aliases SET product_id=? WHERE product_id=?').run(into,from);
+    this.db.prepare('INSERT OR IGNORE INTO product_aliases(alias,product_id) VALUES(?,?)').run(source.product_key,into);
+    if (!target.image_url && !target.image_r2_key && (source.image_url || source.image_r2_key)) this.db.prepare('UPDATE products SET image_url=?,image_source=?,image_r2_key=?,image_manual=? WHERE id=?').run(source.image_url,source.image_source,source.image_r2_key,source.image_manual,into);
+    else if (source.image_r2_key) this.db.prepare('INSERT OR IGNORE INTO image_deletion_queue(image_key) VALUES(?)').run(source.image_r2_key);
+    this.db.prepare('DELETE FROM products WHERE id=?').run(from);
+    for (const offer of this.db.prepare('SELECT * FROM offers WHERE product_id=?').all(into)) this.indexOffer(offer);
+  }
+  mergeSimilarProducts() {
+    if (this.db.prepare("SELECT 1 FROM app_settings WHERE key='similar_products_merged'").get()) return;
+    this.db.exec('BEGIN');
+    try {
+      for (const product of this.db.prepare("SELECT id,product_key FROM products WHERE product_key NOT LIKE 'offer:%' ORDER BY id").all()) {
+        const amounts=keyParts(product.product_key).amounts; if (!amounts) continue;
+        const candidates=this.db.prepare('SELECT id,product_key AS key FROM products WHERE id<? AND product_key LIKE ? ORDER BY id').all(product.id,`% ${amounts}`);
+        const match=similarKey(product.product_key, candidates.map(c => c.key));
+        if (match) this.mergeProduct(product.id, candidates.find(c => c.key===match).id);
+      }
+      this.db.prepare("INSERT INTO app_settings(key,value) VALUES('similar_products_merged',1)").run();
+      this.db.exec('COMMIT');
+    } catch (error) { this.db.exec('ROLLBACK'); throw error; }
+  }
+  dedupeExtractedOffers() {
+    if (this.db.prepare("SELECT 1 FROM app_settings WHERE key='extracted_offers_deduped'").get()) return;
+    this.db.exec('BEGIN');
+    try {
+      for (const group of this.db.prepare('SELECT store,product_id FROM offers WHERE extracted=1 AND product_id IS NOT NULL GROUP BY store,product_id HAVING count(*)>1').all()) {
+        const [keep, ...drop]=this.db.prepare('SELECT id FROM offers WHERE store=? AND product_id=? AND extracted=1 ORDER BY updated DESC,id DESC').all(group.store,group.product_id).map(r => r.id);
+        for (const id of drop) {
+          this.db.prepare('INSERT OR IGNORE INTO items(list_id,offer_id,checked,quantity,price_type) SELECT list_id,?,checked,quantity,price_type FROM items WHERE offer_id=?').run(keep,id);
+          this.db.prepare('DELETE FROM items WHERE offer_id=?').run(id);
+          this.db.prepare('DELETE FROM offers WHERE id=?').run(id);
+        }
+      }
+      this.db.prepare("INSERT INTO app_settings(key,value) VALUES('extracted_offers_deduped',1)").run();
+      this.db.exec('COMMIT');
+    } catch (error) { this.db.exec('ROLLBACK'); throw error; }
   }
   saveOffers(store, offers, {transaction = true} = {}) {
-    const q = this.db.prepare(`INSERT INTO offers(store,name,category,price,url,regular_price,condition,club_price,valid_until,extracted,image_url,price_unit) VALUES(?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(store,name) DO UPDATE SET previous_price=CASE WHEN offers.price != excluded.price THEN offers.price ELSE offers.previous_price END, price=excluded.price,category=excluded.category,url=excluded.url,regular_price=excluded.regular_price,condition=excluded.condition,club_price=excluded.club_price,valid_until=excluded.valid_until,extracted=excluded.extracted,image_url=COALESCE(NULLIF(excluded.image_url,''),offers.image_url),price_unit=excluded.price_unit,updated=CURRENT_TIMESTAMP`);
+    const q = this.db.prepare(`INSERT INTO offers(store,name,category,price,url,regular_price,condition,club_price,valid_until,extracted,image_url,price_unit,extraction_id) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(store,name) DO UPDATE SET extraction_id=excluded.extraction_id, previous_price=CASE WHEN offers.price != excluded.price THEN offers.price ELSE offers.previous_price END, price=excluded.price,category=excluded.category,url=excluded.url,regular_price=excluded.regular_price,condition=excluded.condition,club_price=excluded.club_price,valid_until=excluded.valid_until,extracted=excluded.extracted,image_url=COALESCE(NULLIF(excluded.image_url,''),offers.image_url),price_unit=excluded.price_unit,updated=CURRENT_TIMESTAMP`);
     const unique = [...new Map(offers.map(o => [o.name, o])).values()];
     const stats = {total:unique.length, new_count:0, changed_count:0};
     if (transaction) this.db.exec('BEGIN');
     try {
       for (const o of unique) {
-        const old = this.db.prepare('SELECT * FROM offers WHERE store=? AND name=?').get(store, o.name);
+        const derivedKey=productKey(o.name);
+        let target=derivedKey ? this.matchProduct(derivedKey) : null, name=o.name;
+        // Leituras de folheto com grafia diferente do mesmo produto atualizam a oferta já existente da loja.
+        if (o.extracted && target) name=this.db.prepare('SELECT name FROM offers WHERE store=? AND product_id=? AND extracted=1 ORDER BY updated DESC,id DESC LIMIT 1').get(store,target.id)?.name ?? name;
+        const old = this.db.prepare('SELECT * FROM offers WHERE store=? AND name=?').get(store, name);
         if (!old) stats.new_count++;
         else if (old.price !== o.price || old.category !== (o.category || categorize(o.name)) || old.url !== (o.url || '') || old.regular_price !== (o.regular_price || null) || old.condition !== (o.condition || '') || old.club_price !== (o.club_price || null) || old.valid_until !== (o.valid_until || null) || old.price_unit !== (o.price_unit === 'kg' ? 'kg' : 'un') || (o.image_url && old.image_url !== o.image_url)) stats.changed_count++;
-        q.run(store, o.name, o.category || categorize(o.name), o.price, o.url || '', o.regular_price || null, o.condition || '', o.club_price || null, o.valid_until || null, o.extracted ? 1 : 0, o.image_url || null, o.price_unit === 'kg' ? 'kg' : 'un');
-        const offer = this.db.prepare('SELECT * FROM offers WHERE store=? AND name=?').get(store, o.name);
-        const derivedKey=productKey(o.name) || `offer:${offer.id}`;
-        let target=this.db.prepare('SELECT id,product_key FROM products WHERE product_key=?').get(derivedKey) || this.db.prepare('SELECT products.id,products.product_key FROM product_aliases JOIN products ON products.id=product_aliases.product_id WHERE product_aliases.alias=?').get(derivedKey);
-        if (!target) {this.db.prepare('INSERT INTO products(product_key,name,category) VALUES(?,?,?)').run(derivedKey,o.name,o.category || categorize(o.name));target=this.db.prepare('SELECT id,product_key FROM products WHERE product_key=?').get(derivedKey);}
+        q.run(store, name, o.category || categorize(o.name), o.price, o.url || '', o.regular_price || null, o.condition || '', o.club_price || null, o.valid_until || null, o.extracted ? 1 : 0, o.image_url || null, o.price_unit === 'kg' ? 'kg' : 'un', Number.isSafeInteger(o.extraction_id) ? o.extraction_id : null);
+        const offer = this.db.prepare('SELECT * FROM offers WHERE store=? AND name=?').get(store, name);
+        if (!target) {const key=derivedKey || `offer:${offer.id}`;this.db.prepare('INSERT OR IGNORE INTO products(product_key,name,category) VALUES(?,?,?)').run(key,o.name,o.category || categorize(o.name));target=this.db.prepare('SELECT id,product_key FROM products WHERE product_key=?').get(key);}
         const key=target.product_key, productId=target.id;
         this.db.prepare('UPDATE offers SET product_key=?,product_id=? WHERE id=?').run(key, productId, offer.id);
         if (o.image_url) this.db.prepare('UPDATE products SET image_url=?,image_source=NULL WHERE id=? AND image_manual=0 AND image_r2_key IS NULL').run(o.image_url, productId);
@@ -240,7 +384,7 @@ export class Database {
   offers() {
     const images = this.productImages(), customized=this.customizedProducts();
     const history = this.db.prepare('SELECT price,observed_at FROM (SELECT id,price,observed_at FROM price_history WHERE product_key=? AND store=? AND condition=? ORDER BY id DESC LIMIT 20) ORDER BY id');
-    return this.db.prepare("SELECT * FROM offers WHERE valid_until IS NULL OR valid_until >= date('now', '-3 hours') ORDER BY updated DESC, name").all().map(o => ({ ...o, ...(customized.has(o.product_id) ? {name:customized.get(o.product_id).name,category:customized.get(o.product_id).category} : {}), ...(images.get(o.product_key) || { image_url: null, image_source: null }), history: history.all(o.product_key, o.store, o.condition || '') }));
+    return this.db.prepare("SELECT * FROM offers WHERE (valid_until IS NULL OR valid_until >= date('now', '-3 hours')) AND (extraction_id IS NULL OR extraction_id IN (SELECT id FROM extraction_log WHERE state='active')) ORDER BY updated DESC, name").all().map(o => ({ ...o, ...(customized.has(o.product_id) ? {name:customized.get(o.product_id).name,category:customized.get(o.product_id).category} : {}), ...(images.get(o.product_key) || { image_url: null, image_source: null }), history: history.all(o.product_key, o.store, o.condition || '') }));
   }
   indexOffer(offer) {
     this.db.prepare('DELETE FROM offer_terms WHERE offer_id=?').run(offer.id);
@@ -277,8 +421,8 @@ export class Database {
   close() { this.db.close(); }
 }
 async function fetchPage(url) { const res = await fetch(url, { headers: { 'User-Agent': 'Mozilla/5.0 OfertasDaBoa/1.0' }, signal: AbortSignal.timeout(20000) }); if (!res.ok) throw Error(`HTTP ${res.status}`); return res.text(); }
-const auditPaths = new Set(['/api/refresh-store','/api/refresh','/api/offer','/api/list','/api/rename-list','/api/quantity','/api/item','/api/check','/api/remove','/api/delete-list','/api/admin/product/update','/api/admin/product/delete','/api/admin/product/image','/api/ai-config','/api/ai-models','/api/instagram-cookies','/api/offer-settings','/api/logout','/api/admin/logout']);
-const adminPaths = new Set(['/api/refresh-store','/api/refresh','/api/offer','/api/admin/product/update','/api/admin/product/delete','/api/admin/product/image','/api/ai-config','/api/ai-models','/api/instagram-cookies','/api/offer-settings']);
+const auditPaths = new Set(['/api/admin/extraction/state','/api/admin/extraction/rerun','/api/refresh-store','/api/refresh','/api/offer','/api/list','/api/rename-list','/api/quantity','/api/item','/api/check','/api/remove','/api/delete-list','/api/admin/product/update','/api/admin/product/delete','/api/admin/product/image','/api/ai-config','/api/ai-models','/api/ai-preset','/api/instagram-cookies','/api/offer-settings','/api/logout','/api/admin/logout']);
+const adminPaths = new Set(['/api/refresh-store','/api/refresh','/api/offer','/api/admin/product/update','/api/admin/product/delete','/api/admin/product/image','/api/ai-config','/api/ai-models','/api/instagram-cookies','/api/offer-settings','/api/admin/extraction/state','/api/admin/extraction/rerun']);
 const listPaths = new Set(['/api/list','/api/rename-list','/api/quantity','/api/item','/api/check','/api/remove','/api/delete-list']);
 function logError(scope, error) {
   const detail = String(error?.stack || error?.message || error).slice(0,4000).replace(/(https?:\/\/[^\s?]+)\?[^\s]*/gi,'$1?[redacted]').replace(/\b(?:sk-|gh[pousr]_)[A-Za-z0-9_-]{12,}/g,'[redacted]').replace(/(Bearer\s+)[^\s]+/gi,'$1[redacted]');
@@ -295,6 +439,18 @@ function safeStoredStatus(source) {
 }
 
 export function createApp(db, storeProviders = providers, options = {}) {
+  const rerunning = new Set();
+  let ocrRunning=false;
+  // Uma imagem por vez para não disputar CPU com o site; falha grava lista vazia e a leitura fica com as caixas da IA.
+  const runOcr = async () => {
+    if (!options.ocr || ocrRunning) return;
+    ocrRunning=true;
+    try { for (let image=db.pendingOcr(); image; image=db.pendingOcr()) { let words=[]; try { words=await options.ocr(Buffer.from(image.bytes)); } catch (error) { logError('ocr',error); if (error.code === 'ENOENT') return; } db.saveOcr(image.hash,words); } }
+    catch (error) { logError('ocr',error); } finally { ocrRunning=false; }
+  };
+  aiAudit.record = entry => { try { const id=db.recordExtraction(entry); void runOcr(); return id; } catch (error) { logError('extraction-log',error); return null; } };
+  aiAudit.reuse = entry => { try { return db.reusableExtraction(entry); } catch { return null; } };
+  knownNames.lookup = url => { try { return db.db.prepare('SELECT name FROM offers WHERE url=? AND extracted=1').all(url).map(row => row.name); } catch { return []; } };
   const imageStore = options.imageStore ?? createImageStore(process.env.R2_IMAGES_CREDENTIALS);
   let imageSyncRunning = false, imageSyncAgain = false, imageLock=Promise.resolve();
   const withImageLock = fn => {const work=imageLock.then(fn);imageLock=work.catch(()=>{});return work;};
@@ -329,6 +485,7 @@ export function createApp(db, storeProviders = providers, options = {}) {
       void deleteQueuedImages();
     } catch (error) { logError('image-sync',error); } finally { imageSyncRunning=false; if (imageSyncAgain) {imageSyncAgain=false; void syncImages();} }
   };
+  if (options.ocr) setTimeout(()=>void runOcr(),1000).unref();
   let imageTimer, imageStartupTimer;
   if (imageStore) { imageStartupTimer=setTimeout(()=>{void deleteQueuedImages();void syncImages();},1000); imageStartupTimer.unref(); imageTimer=setInterval(()=>{void deleteQueuedImages();},60000); imageTimer.unref(); }
   const inFlight = new Map();
@@ -344,10 +501,18 @@ export function createApp(db, storeProviders = providers, options = {}) {
           db.db.prepare(`INSERT INTO store_source_status(store,source,state,status,updated,last_success,total) VALUES(?,?,?,?,CURRENT_TIMESTAMP,CASE WHEN ?='ok' THEN CURRENT_TIMESTAMP ELSE NULL END,?) ON CONFLICT(store,source) DO UPDATE SET state=excluded.state,status=excluded.status,updated=excluded.updated,last_success=COALESCE(excluded.last_success,store_source_status.last_success),total=excluded.total`).run(provider.id,result.id,result.state,result.status || '',result.state,result.total ?? null);
           inFlightSources.get(provider.id)?.delete(result.id);
         };
-        const offers = provider.fetchWithStatus ? await provider.fetchWithStatus(fetchPage, report) : await provider.fetchOffers(fetchPage);
+        const scope = {store:provider.id, pages:[]};
+        const page = async url => { const body = await fetchPage(url); scope.pages.push({url, body}); return body; };
+        const offers = await auditScope.run(scope, () => provider.fetchWithStatus ? provider.fetchWithStatus(page, report) : provider.fetchOffers(page));
         if (!offers.length) throw warning('Nenhuma oferta encontrada.');
-        const valid=offers.map(offer=>validImportedOffer(offer)).filter(Boolean);
+        let valid=offers.map(offer=>validImportedOffer(offer)).filter(Boolean);
         if (!valid.length) throw warning('Nenhuma oferta vigente encontrada.');
+        // Ofertas vindas de site/API (sem leitura de IA) guardam a resposta bruta como prova, visível em Leituras.
+        const direct=valid.filter(offer => !offer.extraction_id);
+        if (direct.length && scope.pages.length) {
+          const proof=aiAudit.record({store:provider.id, source:scope.pages[0].url, model:'fonte', mime:'application/gzip', bytes:gzipSync(scope.pages.map(p => `## ${p.url}\n\n${p.body}`).join('\n\n')), response:JSON.stringify({products:direct.map(o => ({name:o.name, price:o.price/100, club_price:o.club_price ? o.club_price/100 : null, price_unit:o.price_unit === 'kg' ? 'kg' : 'un'}))})});
+          if (proof) valid=valid.map(offer => offer.extraction_id ? offer : {...offer, extraction_id:proof});
+        }
         const stats=db.saveOffers(provider.id,valid);
         void syncImages();
         const warnings = offers.warnings || [];
@@ -371,7 +536,7 @@ export function createApp(db, storeProviders = providers, options = {}) {
       const requestUrl = new URL(req.url, 'http://localhost');
       const path = requestUrl.pathname;
       const appUser = options.resolveUser ? options.resolveUser(req) : getSession(db.db,req);
-      const adminRequest = adminPaths.has(path) || path === '/api/admin/products' || path === '/api/admin/data' || path === '/api/admin/logout';
+      const adminRequest = adminPaths.has(path) || path.startsWith('/api/admin/');
       const adminUser = adminRequest ? (options.resolveUser ? options.resolveUser(req) : getSession(db.db,req,'admin')) : null;
       const user = adminRequest ? adminUser : appUser;
       if (req.method === 'GET' && path === '/auth/google') return google.begin(req,res);
@@ -383,6 +548,14 @@ export function createApp(db, storeProviders = providers, options = {}) {
       }
       if (adminRequest && !adminUser?.admin) return json({error:'Acesso restrito.'}, appUser ? 403 : 401);
       if (req.method === 'GET' && path === '/api/ai-config') { if (!user?.admin) return json({error:'Acesso restrito.'},user ? 403 : 401); res.setHeader('Cache-Control','no-store'); return json(await publicConfig(options.aiConfigPath)); }
+      if (req.method === 'GET' && path === '/api/admin/extractions') { res.setHeader('Cache-Control','no-store'); const store=requestUrl.searchParams.get('store') || ''; if (store && !STORES[store]) return json({error:'Supermercado inválido.'},400); const before=Number(requestUrl.searchParams.get('before') || 0); return json({extractions:db.extractions({store,before:Number.isSafeInteger(before) && before > 0 ? before : 0,limit:1000}),rerunning:[...rerunning]}); }
+      if (req.method === 'GET' && /^\/api\/admin\/extraction-image\/[a-f0-9]{64}$/.test(path)) {
+        const image=db.extractionImage(path.split('/').pop());
+        if (!image) return json({error:'Imagem não encontrada.'},404);
+        // Prova de site/API: texto bruto compactado, aberto pelo navegador como texto puro.
+        const gz=image.mime === 'application/gzip';
+        res.writeHead(200,{'Content-Type':gz ? 'text/plain; charset=utf-8' : image.mime || 'application/octet-stream',...(gz ? {'Content-Encoding':'gzip'} : {}),'Content-Length':image.bytes.length,'Cache-Control':'private, max-age=86400','X-Content-Type-Options':'nosniff'}); return res.end(image.bytes);
+      }
       if (req.method === 'GET' && path === '/api/admin/products') { res.setHeader('Cache-Control','no-store');return json({products:db.catalog(requestUrl.searchParams.get('q') || '')}); }
       if (req.method === 'GET' && /^\/api\/product-image\/\d+\/[a-f0-9]{64}$/.test(path)) {
         const [, , , id, key]=path.split('/');
@@ -403,6 +576,31 @@ export function createApp(db, storeProviders = providers, options = {}) {
         let data; try { data = JSON.parse(body || '{}'); } catch { throw Error('JSON inválido.'); }
         if (storeProviders.some(provider => provider.id === data.store)) auditDetails.store = data.store;
         for (const key of ['id','list_id','offer_id']) if (Number.isSafeInteger(data[key]) && data[key] > 0) auditDetails[key] = data[key];
+        if (path === '/api/admin/extraction/state') { if (!Number.isSafeInteger(data.id)) return json({error:'Leitura inválida.'},400); let result; try { result=db.setExtractionState(data.id,data.state); } catch (error) { return json({error:error.message},400); }
+          if (data.state === 'rejected') { try { result.degraded=await db.degradeRejectedImage(data.id); } catch (error) { logError('extraction-degrade',error); result.degraded=false; } }
+          return json(result); }
+        if (path === '/api/admin/extraction/rerun') {
+          const run=Number.isSafeInteger(data.id) ? db.extractionForRerun(data.id) : null;
+          if (!run) return json({error:'Leitura não encontrada.'},404);
+          if (run.degraded) return json({error:'A imagem original foi apagada; não é possível reexecutar.'},400);
+          if (!run.mime.startsWith('image/')) return json({error:'Prova de site não é imagem; não é possível reexecutar.'},400);
+          if (!run.prompt) return json({error:'Leitura antiga sem prompt para reexecutar.'},400);
+          const model=typeof data.model === 'string' ? data.model.trim() : '';
+          if (!data.preset && (!model || model.length > 200 || /[\x00-\x1f\x7f]/.test(model))) return json({error:'Informe o modelo.'},400);
+          const config=data.preset ? await presetConfig(String(data.preset), options.aiConfigPath) : {...await modelConfig({provider:data.provider,base_url:data.base_url,api_key:''}, options.aiConfigPath),model};
+          if (rerunning.has(run.id)) return json({error:'Esta leitura já está sendo reexecutada.'},409);
+          // A leitura pode passar dos 100s do Cloudflare: responde já e o painel acompanha pela lista. Sucesso ou falha ficam no log de leituras.
+          rerunning.add(run.id);
+          void auditScope.run({store:run.store,state:'audit'}, () => readImage(config,run.prompt,run.bytes,run.mime,options.aiFetcher,run.source)).catch(error => logError('extraction-rerun',error)).finally(() => rerunning.delete(run.id));
+          return json({ok:true},202);
+        }
+        if (path === '/api/ai-preset') {
+          res.setHeader('Cache-Control','no-store');
+          if (data.action === 'save') return json(await savePreset(data, options.aiConfigPath));
+          if (data.action === 'apply') return json(await applyPreset(String(data.id), options.aiConfigPath));
+          if (data.action === 'delete') return json(await deletePreset(String(data.id), options.aiConfigPath));
+          return json({error:'Ação inválida.'},400);
+        }
         if (path === '/api/ai-config' || path === '/api/ai-models') {
           res.setHeader('Cache-Control','no-store');
           if (path === '/api/ai-config') return json(await saveConfig(data, options.aiConfigPath));
@@ -494,5 +692,5 @@ export function createApp(db, storeProviders = providers, options = {}) {
   return server;
 }
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const port = Number(process.env.PORT || 8000); createApp(new Database(process.env.DATABASE_PATH || 'ofertas.sqlite3'),providers,{schedule:true}).listen(port, '0.0.0.0', () => console.log(`http://localhost:${port}`));
+  const port = Number(process.env.PORT || 8000); createApp(new Database(process.env.DATABASE_PATH || 'ofertas.sqlite3'),providers,{schedule:true,ocr:ocrWords}).listen(port, '0.0.0.0', () => console.log(`http://localhost:${port}`));
 }

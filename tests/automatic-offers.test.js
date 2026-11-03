@@ -15,3 +15,14 @@ test('migra ofertas pendentes válidas e preserva registros antigos rejeitados o
 test('pendência antiga não substitui preço já mais recente',()=>{
  const db=new Database(':memory:');try{db.saveOffers('teste',[{name:'Arroz 5kg',price:1500}]);db.db.prepare("UPDATE offers SET updated='2098-01-01 00:00:00' WHERE name='Arroz 5kg'").run();db.db.prepare("DELETE FROM app_settings WHERE key='automatic_import_migrated'").run();db.db.prepare("INSERT INTO pending_offers(fingerprint,store,offer_json,state,created_at) VALUES(?,?,?,'pending','2020-01-01 00:00:00')").run('old','teste',JSON.stringify({name:'Arroz 5kg',price:500,valid_until:'2099-12-31',extracted:true}));db.importPendingOffers();assert.equal(db.offers()[0].price,1500);assert.equal(db.db.prepare("SELECT state FROM pending_offers WHERE fingerprint='old'").get().state,'superseded');}finally{db.close();}
 });
+test('ofertas de site/API guardam a resposta bruta como prova em Leituras',async()=>{
+ const {auditScope}=await import('../ai/index.js');
+ const db=new Database(':memory:');const provider={id:'tauste',name:'Tauste',url:'https://example.com',fetchOffers:async()=>{auditScope.getStore().pages.push({url:'https://example.com/ofertas',body:'<b>Arroz 9,90</b>'});return [{name:'Arroz 5kg',price:990}];}};
+ const server=createApp(db,[provider],{resolveUser:()=>({sub:'admin',admin:true})});await new Promise(r=>server.listen(0,'127.0.0.1',r));const root=`http://127.0.0.1:${server.address().port}`;
+ try {await fetch(root+'/api/refresh-store',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({store:'tauste'})});
+  const [run]=(await (await fetch(root+'/api/admin/extractions')).json()).extractions;
+  assert.equal(run.source,'https://example.com/ofertas');assert.equal(run.mime,'application/gzip');assert.deepEqual(run.products.map(p=>[p.name,p.price]),[['Arroz 5kg',9.9]]);
+  assert.equal(db.offers()[0].extraction_id,run.id);
+  const proof=await fetch(`${root}/api/admin/extraction-image/${run.image_hash}`);assert.match(proof.headers.get('content-type'),/^text\/plain/);assert.match(await proof.text(),/Arroz 9,90/);
+ }finally{await new Promise(r=>server.close(r));db.close();}
+});

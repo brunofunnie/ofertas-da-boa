@@ -47,3 +47,16 @@ test('Bom Lugar informa folhetos vencidos quando nenhum está vigente', async ()
   try { await assert.rejects(importBomLugar(html,'2026-11-01'),/vencidos/); }
   finally { globalThis.fetch=original; if(key===undefined)delete process.env.GEMINI_API_KEY;else process.env.GEMINI_API_KEY=key; if(path===undefined)delete process.env.AI_CONFIG_PATH;else process.env.AI_CONFIG_PATH=path; }
 });
+
+test('passa nomes já lidos do mesmo folheto para a IA reutilizar', async () => {
+  const {extractFlyerImage}=await import('./index.js'); const {knownNames}=await import('../flyer.js');
+  const original=globalThis.fetch, key=process.env.GEMINI_API_KEY, lookup=knownNames.lookup; let prompt='';
+  process.env.GEMINI_API_KEY='test'; knownNames.lookup=async url => url.endsWith('/p/x/') ? ['Arroz «Tio» João 5kg'] : [];
+  globalThis.fetch=async (_url,init) => {prompt=JSON.parse(init.body).contents[0].parts[0].text; return new Response(JSON.stringify({candidates:[{content:{parts:[{text:JSON.stringify({valid_from:'2026-10-01',valid_until:'2099-01-01',products:[{name:'Arroz Tio João 5kg',price:20}]})}]}}]}));};
+  try {
+    await extractFlyerImage(Buffer.from('x'),'image/jpeg','https://www.instagram.com/p/x/','2026-10-29');
+    assert.match(prompt,/já lidos anteriormente.*«Arroz Tio João 5kg».*exatamente o mesmo nome/);
+    await extractFlyerImage(Buffer.from('x'),'image/jpeg','https://www.instagram.com/p/y/','2026-10-29');
+    assert.doesNotMatch(prompt,/já lidos/);
+  } finally { globalThis.fetch=original; knownNames.lookup=lookup; if(key===undefined)delete process.env.GEMINI_API_KEY;else process.env.GEMINI_API_KEY=key; }
+});

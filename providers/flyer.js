@@ -1,6 +1,8 @@
 const validDate=value=>typeof value==='string' && /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(value)) && new Date(value).toISOString().slice(0,10)===value;
 const cents=value=>typeof value==='number' && Number.isFinite(value) && value>0 && value<=100000 ? Math.round(value*100) : null;
 import {warning} from './status.js';
+export const boxInstruction=' Para cada produto inclua box: [ymin, xmin, ymax, xmax], inteiros de 0 a 1000 relativos à altura e largura da imagem, delimitando o anúncio desse produto.';
+export const knownNames={lookup:async () => []};
 export const expiredFlyers=()=>warning('Folhetos vencidos; aguardando ofertas novas.');
 export const expiredFlyer=(data,today)=>validDate(data?.valid_until) && data.valid_until<today;
 export function parseFlyer(data, imageUrl, today) {

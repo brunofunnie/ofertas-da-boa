@@ -1,4 +1,5 @@
 import { fetchConfiguredInstagramOffers } from '../instagram/index.js';
+import { auditScope } from '../../ai/index.js';
 
 export const id = 'santo-clube';
 export const name = 'Santo Supermercados';
@@ -30,7 +31,9 @@ export function parseProduct(product, category) {
 async function request(query, variables = {}) {
   const response = await fetch(api, { method:'POST', headers:{'Content-Type':'application/json','app-version':'web','Origin':'https://santoclube.crescevendas.com','Referer':`${url}/`}, body:JSON.stringify({query,variables}), signal:AbortSignal.timeout(20000) });
   if (!response.ok) throw Error(`Santo Clube: HTTP ${response.status}`);
-  const result = await response.json();
+  const text = await response.text();
+  auditScope.getStore()?.pages?.push({url:`${api} ${JSON.stringify(variables)}`, body:text});
+  let result; try { result = JSON.parse(text); } catch { throw Error('Santo Clube: resposta inválida do catálogo.'); }
   if (result.errors?.length || !result.data) throw Error('Santo Clube: resposta inválida do catálogo.');
   return result.data;
 }
