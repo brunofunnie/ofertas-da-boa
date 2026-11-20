@@ -47,5 +47,5 @@ networks:
     name: ofertas-network
     external: true
   shared:
-    name: fry-network
+    name: ${SHARED_NETWORK:-bart-network}
     external: true
