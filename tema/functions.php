@@ -78,6 +78,10 @@ add_action('init', function () {
                         if ($key === 'ofertas') {
                             $html .= '<a class="partner wp-element-button" target="_blank" rel="sponsored noopener" href="'.$url.'">Ver oferta · '.esc_html($name).' ↗</a>';
                         } else {
+                            if ($url === 'https://www.instagram.com/eusoubarone/') {
+                                $html .= '<p>Fonte: <a target="_blank" rel="noopener" href="'.$url.'">'.esc_html($name).' ↗</a></p>';
+                                continue;
+                            }
                             $html .= '<h2>Vídeo de '.esc_html($name).'</h2>';
                             $html .= $GLOBALS['wp_embed']->shortcode(['discover' => false], esc_url_raw($link, ['http','https']));
                             $html .= '<p><a target="_blank" rel="noopener" href="'.$url.'">Ver na origem · '.esc_html($name).' ↗</a></p>';

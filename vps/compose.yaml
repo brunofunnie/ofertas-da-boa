@@ -58,6 +58,18 @@ services:
     profiles: [tools]
     image: wordpress:cli
     user: "33:33"
+  coleta:
+    <<: *service
+    image: python:3.13-alpine
+    user: "65532:65532"
+    read_only: true
+    cap_drop: [ALL]
+    mem_limit: 128m
+    command: python -B /app/coleta.py
+    volumes:
+      - ./coleta.py:/app/coleta.py:ro
+      - /opt/ofertas-vitrine/coleta.env:/run/secrets/coleta:ro
+    networks: [automacao]
   integracao:
     <<: *service
     image: nginx:alpine

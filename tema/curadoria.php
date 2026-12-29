@@ -20,11 +20,17 @@ function odb_importar_rascunho(WP_REST_Request $request) {
     $store = sanitize_text_field($row['Loja'] ?? '');
     $link = trim($row['Link de afiliado próprio'] ?? '');
     $source = trim($row['Referência original'] ?? '');
+    if (str_starts_with($source, 'https://eusoubarone.link/')) {
+        $source = 'https://www.instagram.com/eusoubarone/';
+    }
     $creator = sanitize_text_field($row['Criador'] ?? '');
     $review = static fn($message) => ['ok' => false, 'message' => $message];
 
     if (!$id || ($row['Status']['value'] ?? '') !== 'Aprovado') {
         return $review('A linha precisa estar aprovada.');
+    }
+    if (preg_match('/(^|\.)eusoubarone\.link$/i', (string) wp_parse_url($link, PHP_URL_HOST))) {
+        return $review('Use o seu próprio link comercial da loja, não o catálogo do criador.');
     }
     if (!$name || !$store || !wp_http_validate_url($link) || !str_starts_with($link, 'https://') || $link === $source) {
         return $review('Preencha produto, loja e um link de afiliado HTTPS diferente da referência.');
