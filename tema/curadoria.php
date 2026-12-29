@@ -1,6 +1,8 @@
 <?php
 defined('ABSPATH') || exit;
 
+require_once __DIR__.'/enriquecimento.php';
+
 add_action('rest_api_init', function () {
     register_rest_route('ofertas/v1', '/rascunho', [
         'methods' => 'POST',
@@ -60,6 +62,10 @@ function odb_importar_rascunho(WP_REST_Request $request) {
         }
         if ($post_id && (get_post_status($post_id) !== 'draft' || !current_user_can('edit_post', $post_id))) {
             return $review('Produto já publicado ou fora dos rascunhos da integração.');
+        }
+        if (preg_match('/^Curadoria v1 \| (.+)$/m', $row['Evidências'] ?? '', $match)
+            && (!get_post_meta($post_id, '_odb_revisao', true) || ($row['Resultado'] ?? '') === 'Complemento automático pendente.')) {
+            return odb_complementar($post_id, $row, json_decode($match[1], true), $link);
         }
         $post = [
             'ID' => $post_id, 'post_title' => $name, 'post_status' => 'draft',

@@ -58,3 +58,13 @@ Sem credenciais, a busca usa referências públicas indexadas para Mercado Livre
 Na tabela Lotes Mercado Livre, copie a célula URLs originais e cole no [gerador oficial](https://www.mercadolivre.com.br/afiliados/linkbuilder#hub). Confira a etiqueta ofertasdaboa, gere os links curtos e use Copiar todos. Abra a célula Links curtos para edição, cole o bloco inteiro e marque Confirmei ordem e etiqueta. Cada linha corresponde à mesma posição na lista original. Se um anúncio estiver pausado, escreva PAUSADO na linha dele. Por exemplo, quando o primeiro de quatro anúncios estiver pausado, cole PAUSADO na primeira linha e os três links confirmados nas linhas seguintes. O coletor retira anúncios pausados dos lotes e da comparação até que você desmarque Anúncio pausado em Ofertas. A etiqueta e a ordem efetiva dos destinos precisam ser conferidas no gerador, pois o endereço curto é opaco.
 
 A cada execução, o coletor agrupa até cinco anúncios pendentes por lote. O coletor confere a lista original, o formato, a quantidade e a duplicidade dos links e grava o retorno na tabela Ofertas. Se houver erro, corrija o lote e confirme novamente. A seleção da oferta e a aprovação do produto são etapas separadas.
+
+## Enriquecimento de rascunhos
+
+A coleta processa até um rascunho por ciclo com status “Rascunho criado”, ID WordPress e uma única oferta selecionada e ativa. Loja e link próprio precisam coincidir. O coletor grava a ficha e a marca Curadoria v1 em Evidências. A linha volta temporariamente a Aprovado para passar pelo fluxo de importação do n8n. O WordPress exige o mesmo rascunho, vínculo, título e link. Preenche apenas campos editoriais vazios. O fluxo não publica. Confira o campo Resultado no Baserow e revise os dados sugeridos pela IA.
+
+Quando disponível, MELI_ACCESS_TOKEN permite consultar o item MLB. Sem a ficha da loja, a análise usa os títulos aprovados e do anúncio. Para o catálogo do Barone, a foto próxima ao número do item é apenas uma candidata. Em Produtos → Editar, abra “Curadoria • fontes e imagens”. Confira a variante e a permissão de uso antes de importar. Uma conta com permissão de upload pode converter em WebP, preencher a capa e inserir as demais fotos em galeria do Gutenberg. Os arquivos da biblioteca podem ter URL pública mesmo com o produto em rascunho.
+
+Para vídeo local autorizado, use em fry.lan `python3 vps/quadros.py video.mp4 pasta-nova`. Requer ffmpeg e ffprobe. Gera até cinco quadros representativos dos primeiros dois minutos e registra a origem. Revise os arquivos e use a biblioteca do WordPress. Esta ferramenta funciona separadamente do n8n.
+
+Testes do coletor com `python3 -B -m unittest discover -s vps`.

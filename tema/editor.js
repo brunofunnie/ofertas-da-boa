@@ -86,3 +86,20 @@ for (const [slug, title] of Object.entries({
         save: () => null,
     });
 }
+
+window.odbImportarFoto = async (button, produto, indice, nonce) => {
+    if (wp.data.select('core/editor').isEditedPostDirty()) {
+        window.alert('Salve o rascunho antes de importar.');
+        return;
+    }
+    button.disabled = true;
+    try {
+        const body = new URLSearchParams({action: 'odb_foto', produto, indice, _ajax_nonce: nonce});
+        const result = await (await fetch(window.ajaxurl, {method:'POST', body})).json();
+        if (!result.success) throw Error(result.data);
+        window.location.reload();
+    } catch (error) {
+        button.disabled = false;
+        window.alert(error.message);
+    }
+};
