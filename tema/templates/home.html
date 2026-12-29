@@ -1,0 +1,31 @@
+<!-- wp:template-part {"slug":"header","tagName":"header","align":"wide"} /-->
+<!-- wp:group {"tagName":"main","align":"wide"} -->
+<main class="wp-block-group alignwide">
+<!-- wp:query {"queryId":2,"query":{"postType":"post","perPage":5,"sticky":"only","inherit":false,"order":"desc","orderBy":"date","offset":0,"pages":1}} -->
+<div class="wp-block-query">
+    <!-- wp:post-template {"className":"destaques"} -->
+        <!-- wp:group {"className":"hero","backgroundColor":"sol"} -->
+        <div class="wp-block-group hero has-sol-background-color has-background">
+            <!-- wp:post-featured-image {"isLink":true,"sizeSlug":"large"} /-->
+            <!-- wp:group {"className":"chamada"} -->
+            <div class="wp-block-group chamada">
+                <!-- wp:paragraph -->
+                <p><strong>✦ EM DESTAQUE</strong></p>
+                <!-- /wp:paragraph -->
+                <!-- wp:post-title {"level":1,"isLink":true} /-->
+                <!-- wp:post-excerpt {"excerptLength":22,"showMoreOnNewLine":false} /-->
+                <!-- wp:read-more {"content":"Conhecer produto →","backgroundColor":"floresta","textColor":"branco","className":"botao"} /-->
+            </div>
+            <!-- /wp:group -->
+        </div>
+        <!-- /wp:group -->
+    <!-- /wp:post-template -->
+</div>
+<!-- /wp:query -->
+<!-- wp:heading -->
+<h2 class="wp-block-heading">Todos os produtos</h2>
+<!-- /wp:heading -->
+<!-- wp:template-part {"slug":"catalogo"} /-->
+</main>
+<!-- /wp:group -->
+<!-- wp:template-part {"slug":"footer","tagName":"footer","align":"wide"} /-->

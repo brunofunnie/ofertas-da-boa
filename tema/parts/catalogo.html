@@ -1,0 +1,28 @@
+<!-- wp:query {"queryId":1,"query":{"inherit":true,"postType":"post"}} -->
+<div class="wp-block-query">
+    <!-- wp:post-template {"className":"catalogo","layout":{"type":"grid","columnCount":4}} -->
+        <!-- wp:group {"className":"card"} -->
+        <div class="wp-block-group card">
+            <!-- wp:post-featured-image {"isLink":true,"aspectRatio":"5/4","sizeSlug":"medium_large"} /-->
+            <!-- wp:group {"className":"card-info"} -->
+            <div class="wp-block-group card-info">
+                <!-- wp:post-terms {"term":"category","textColor":"verde"} /-->
+                <!-- wp:post-title {"level":3,"isLink":true} /-->
+                <!-- wp:read-more {"content":"Ver detalhes →","textColor":"verde"} /-->
+            </div>
+            <!-- /wp:group -->
+        </div>
+        <!-- /wp:group -->
+    <!-- /wp:post-template -->
+    <!-- wp:query-pagination {"layout":{"type":"flex","justifyContent":"center"}} -->
+        <!-- wp:query-pagination-previous /-->
+        <!-- wp:query-pagination-numbers /-->
+        <!-- wp:query-pagination-next /-->
+    <!-- /wp:query-pagination -->
+    <!-- wp:query-no-results -->
+        <!-- wp:paragraph -->
+        <p>Nenhum produto encontrado.</p>
+        <!-- /wp:paragraph -->
+    <!-- /wp:query-no-results -->
+</div>
+<!-- /wp:query -->

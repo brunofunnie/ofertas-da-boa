@@ -11,6 +11,12 @@ Vitrine WordPress com MySQL 8.4. O Docker Compose mantém dois volumes, um para 
 
 ## Catálogo
 
-Em Produtos → Adicionar produto, escolha a categoria, a imagem destacada e o resumo. Use blocos para o texto e a galeria. Em Detalhes da vitrine, informe características, lojas e links de afiliado. Para vídeos, inclua o autor e o link original. O WordPress incorpora vídeos de provedores compatíveis. Fixe o produto para destacá-lo na página inicial. Use Rascunho para preparar uma oferta antes de publicar.
+Em Produtos → Adicionar produto, escolha a categoria, a imagem destacada e o resumo. Use blocos para o texto e a galeria. Na barra lateral do Gutenberg, em Produto → Detalhes da vitrine, informe características, lojas e links de afiliado. Para vídeos, inclua o autor e o link original. O WordPress incorpora vídeos de provedores compatíveis. Fixe o produto para destacá-lo na página inicial. Use Rascunho para preparar uma oferta antes de publicar.
 
 Para parar, use `docker compose stop`. Para iniciar novamente, use `docker compose up -d`. O conteúdo cadastrado fica nos volumes locais e precisa de backup separado do tema.
+
+## Editor do site
+
+Em Aparência → Editor, abra Modelos para editar a página inicial, a página de produto (post individual), os arquivos de categoria e a busca. O bloco de consulta dos destaques exibe os produtos fixos. A parte “Grade e cartões de produtos” controla os cartões usados na página inicial, nas categorias e na busca. As partes de modelo também incluem o cabeçalho e o rodapé.
+
+No modelo de produto, os blocos Links de afiliado, Características e Vídeos com crédito usam os dados do produto atual. Mova os blocos para alterar a posição dessas seções. As alterações salvas no Editor do site ficam no banco do WordPress e têm prioridade sobre os arquivos do tema.
