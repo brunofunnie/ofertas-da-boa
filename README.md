@@ -36,3 +36,13 @@ O fluxo Coleta e análise com Gemini chama o serviço privado a cada minuto. A t
 Para um vídeo avulso, cole o link em Referência original na tabela Produtos e use Coletado. Instagram, Facebook e TikTok dependem dos metadados públicos. Complete Legenda ou transcrição e Criador quando necessário. Vídeos públicos do YouTube têm análise limitada aos primeiros 120 segundos. O processamento envia ao Gemini o material da referência e o texto fornecido. As credenciais ficam na VPS em /opt/ofertas-vitrine/coleta.env, com GEMINI_API_KEY, BASEROW_TOKEN e COLETA_TOKEN. O fluxo usa a credencial Coleta privada no n8n.
 
 A IA preenche campos editoriais vazios e registra evidências e dúvidas. Cada execução analisa até três itens. Analisado e Revisar exigem conferência humana. Para reprocessar, volte a Coletado. Quando a única evidência é o título de catálogo, a análise sugere o que verificar. O link comercial precisa ser obtido na conta de afiliado do Ofertas da Boa.
+
+## Pesquisa de ofertas
+
+Na visualização Pesquisa e comparação da tabela Produtos, consulte as buscas das três lojas e o resumo dos candidatos. O fluxo de coleta pesquisa um produto por execução, com intervalo de um dia por produto. Marque Pesquisar novamente para antecipar a busca. Produtos aprovados, arquivados e encaminhados ao WordPress ficam fora da pesquisa.
+
+Na tabela Ofertas, confira o anúncio, a variação, o preço e a origem. Preços de índice são referências históricas. Frete, cupons, impostos e disponibilidade devem ser conferidos na loja. Em caso de dúvida, use a busca manual. Selecione apenas uma oferta. Com as credenciais ativas, a Shopee e o AliExpress podem gerar um link para o anúncio selecionado se o campo estiver vazio. Para o Mercado Livre, cole o link gerado na sua conta. O n8n transfere loja e link para a curadoria e preserva a aprovação manual. Para trocar, desmarque a oferta anterior e limpe o link na curadoria antes de selecionar a nova.
+
+O coletor usa o arquivo privado coleta.env da VPS. A Shopee Afiliados requer SHOPEE_APP_ID e SHOPEE_APP_SECRET. AliExpress Portals requer ALIEXPRESS_APP_KEY, ALIEXPRESS_APP_SECRET e ALIEXPRESS_TRACKING_ID. O token opcional MELI_ACCESS_TOKEN habilita a consulta ao catálogo do Mercado Livre. Para essa loja, gere o link pelo Gerador de links do programa de afiliados. Depois de alterar as credenciais, reinicie o serviço coleta pelo Dockhand e solicite nova pesquisa.
+
+Sem credenciais, a busca usa referências públicas indexadas para Mercado Livre e Shopee e os anúncios em BRL da página pública do AliExpress. Os resultados podem ser incompletos. O campo de afiliado fica reservado para links retornados pela conta do programa ou informados pelo operador.

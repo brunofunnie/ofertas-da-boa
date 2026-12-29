@@ -1,5 +1,6 @@
 """Coleta privada acionada pelo n8n, com revisão humana no Baserow."""
 import html
+import ofertas
 import hmac
 import json
 import os
@@ -338,7 +339,8 @@ def executar():
         feitas += 1
         if feitas >= 3:
             break
-    return {'fontes':fontes, 'processadas':feitas}
+    pesquisas = ofertas.sincronizar(rows, listar, tabela, os.environ)
+    return {'fontes':fontes, 'processadas':feitas, 'pesquisas':pesquisas}
 
 
 class Handler(BaseHTTPRequestHandler):

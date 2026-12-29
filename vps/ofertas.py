@@ -1,0 +1,307 @@
+"""Pesquisa de candidatos e comparação. A escolha comercial é sempre do operador."""
+import hashlib
+import hmac
+import json
+import re
+import time
+import unicodedata
+from datetime import datetime, timedelta, timezone
+from decimal import Decimal, InvalidOperation
+from urllib.error import HTTPError
+from urllib.parse import quote, urlencode, urlsplit, unquote
+from urllib.request import HTTPRedirectHandler, Request, build_opener
+
+ML, SHOPEE, ALI = 'Mercado Livre', 'Shopee', 'AliExpress'
+LOJAS = {ML: ('mercadolivre.com.br','mercadolivre.com','meli.la'),
+         SHOPEE: ('shopee.com.br','shope.ee'), ALI: ('aliexpress.com','aliexpress.us')}
+OFERTAS = 596
+
+
+class SemRedirecionamento(HTTPRedirectHandler):
+    def redirect_request(self, *args):
+        return None
+
+
+def consultar(url, dados=None, headers=None, pagina=False):
+    req = Request(url, data=dados, headers=headers or {})
+    with build_opener(SemRedirecionamento).open(req, timeout=20) as resposta:
+        texto = resposta.read(4_000_000).decode('utf-8', 'replace')
+        return texto if pagina else json.loads(texto)
+
+
+def dominio_valido(url, loja):
+    try:
+        p = urlsplit(url)
+    except ValueError:
+        return False
+    host = p.hostname or ''
+    if p.path in ('', '/') or p.path.startswith(('/search','/w/wholesale-')) or host.startswith('lista.'):
+        return False
+    return p.scheme == 'https' and not p.username and any(
+        host == d or host.endswith('.'+d) for d in LOJAS.get(loja, ())
+    )
+
+
+def normal(texto):
+    ascii_text = unicodedata.normalize('NFKD', texto).encode('ascii','ignore').decode()
+    return ' '.join(re.findall('[a-z0-9]+', ascii_text.lower()))
+
+
+def buscas(nome):
+    slug = normal(nome).replace(' ', '-')
+    return {ML: 'https://lista.mercadolivre.com.br/'+slug,
+            SHOPEE: 'https://shopee.com.br/search?keyword='+quote(nome, safe=''),
+            ALI: 'https://pt.aliexpress.com/w/wholesale-'+slug+'.html'}
+
+
+def candidato(loja, titulo, url, preco, origem, afiliado=''):
+    if not titulo or not dominio_valido(url, loja):
+        return None
+    try:
+        valor = Decimal(str(preco))
+        preco = str(valor.quantize(Decimal('0.01'))) if valor.is_finite() and valor > 0 else None
+    except InvalidOperation:
+        preco = None
+    return {'Loja':loja, 'Anúncio':titulo, 'Página da loja':url, 'Preço R$':preco,
+            'Origem':origem, 'Link de afiliado próprio':afiliado if afiliado and afiliado != url
+            and dominio_valido(afiliado, loja) else ''}
+
+
+def graphql_shopee(query, variables, config):
+    app, secret = config['SHOPEE_APP_ID'], config['SHOPEE_APP_SECRET']
+    body = json.dumps({'query':query, 'variables':variables},separators=(',',':')).encode()
+    ts = str(int(time.time()))
+    assinatura = hashlib.sha256((app+ts).encode()+body+secret.encode()).hexdigest()
+    auth = f'SHA256 Credential={app}, Timestamp={ts}, Signature={assinatura}'
+    result = consultar('https://open-api.affiliate.shopee.com.br/graphql', body,
+                       {'Content-Type':'application/json','Authorization':auth})
+    return result['data']
+
+
+def shopee(nome, config):
+    query = """query Ofertas($q:String!){productOfferV2(keyword:$q,page:1,limit:15){
+      nodes{productName productLink offerLink priceMin}}}"""
+    result = graphql_shopee(query, {'q':nome}, config)
+    for item in result['productOfferV2']['nodes']:
+        yield candidato(SHOPEE,item['productName'],item['productLink'],item.get('priceMin'),
+                        'Shopee Afiliados',item.get('offerLink'))
+
+
+def api_ali(method, payload, config):
+    params = {'method':method,'app_key':config['ALIEXPRESS_APP_KEY'],
+              'sign_method':'sha256','timestamp':str(int(time.time()*1000)), 'format':'json',
+              'tracking_id':config['ALIEXPRESS_TRACKING_ID'],**payload}
+    message = ''.join(k+params[k] for k in sorted(params))
+    params['sign'] = hmac.new(config['ALIEXPRESS_APP_SECRET'].encode(),message.encode(),
+                              hashlib.sha256).hexdigest().upper()
+    response = consultar('https://api-sg.aliexpress.com/sync',urlencode(params).encode())
+    return response[method.replace('.', '_')+'_response']['resp_result']['result']
+
+
+def aliexpress(nome, config):
+    result = api_ali('aliexpress.affiliate.product.query', {
+        'keywords':nome, 'target_currency':'BRL','target_language':'PT',
+        'ship_to_country':'BR','page_size':'20'
+    }, config)
+    for item in result.get('products',{}).get('product',[]):
+        preco = item.get('target_sale_price') if item.get('target_sale_price_currency') == 'BRL' else None
+        yield candidato(ALI,item['product_title'],item['product_detail_url'],preco,
+                        'AliExpress Portals',item.get('promotion_link'))
+
+
+def converter(oferta, config):
+    loja, url = oferta['Loja'], oferta['Página da loja']
+    if not dominio_valido(url, loja):
+        return ''
+    if loja == SHOPEE and config.get('SHOPEE_APP_ID'):
+        mutation = """mutation Link($url:String!){
+            generateShortLink(input:{originUrl:$url}){shortLink}}"""
+        link = graphql_shopee(mutation, {'url':url}, config)['generateShortLink']['shortLink']
+    elif loja == ALI and config.get('ALIEXPRESS_APP_KEY'):
+        result = api_ali('aliexpress.affiliate.link.generate', {
+            'promotion_link_type':'0', 'source_values':url
+        }, config)
+        link = result['promotion_links']['promotion_link'][0]['promotion_link']
+    else:
+        return ''
+    return link if link and dominio_valido(link, loja) and link != url else ''
+
+
+def ali_publico(url):
+    pagina = consultar(url,pagina=True)
+    match = re.search(r'"itemList"\s*:\s*\{\s*"content"\s*:\s*\[',pagina)
+    if not match:
+        return
+    items,_ = json.JSONDecoder().raw_decode(pagina,match.end()-1)
+    for item in items:
+        pid = str(item.get('productId',''))
+        preco = item.get('prices',{}).get('salePrice',{})
+        if pid.isdigit() and preco.get('currencyCode') == 'BRL':
+            yield candidato(ALI,item.get('title',{}).get('displayTitle'),
+                            f'https://pt.aliexpress.com/item/{pid}.html',preco.get('minPrice'),
+                            'AliExpress público · a partir de')
+
+
+def mercadolivre(nome,config):
+    headers = {'Authorization':'Bearer '+config['MELI_ACCESS_TOKEN']}
+    base = 'https://api.mercadolibre.com/products/'
+    dados = consultar(base+'search?site_id=MLB&status=active&q='+quote(nome),headers=headers)
+    for item in dados['results'][:3]:
+        produto = consultar(base+item['id'],headers=headers)
+        oferta = produto.get('buy_box_winner') or {}
+        preco = oferta.get('price') if oferta.get('currency_id') == 'BRL' else None
+        yield candidato(ML,produto['name'],produto.get('permalink') or
+                        'https://www.mercadolivre.com.br/p/'+item['id'],preco,'Catálogo Mercado Livre')
+
+
+def indexados(nome,loja,config):
+    # Aceita somente URLs de anúncios citados pelo buscador. Nunca usa preços gerados pela IA.
+    host = 'produto.mercadolivre.com.br' if loja == ML else 'shopee.com.br'
+    prompt = f'Pesquise site:{host} {nome}. Cite 3 páginas individuais do produto exato. Exclua buscas e categorias.'
+    body = {'contents':[{'parts':[{'text':prompt}]}],'tools':[{'google_search':{}}]}
+    url = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent'
+    data = consultar(url,json.dumps(body).encode(),{'x-goog-api-key':config['GEMINI_API_KEY'],
+                                                     'Content-Type':'application/json'})
+    refs = data['candidates'][0].get('groundingMetadata',{}).get('groundingChunks',[])
+    for ref in refs[:4]:
+        link = ref.get('web',{}).get('uri','')
+        if link.startswith('https://vertexaisearch.cloud.google.com/grounding-api-redirect/'):
+            try:
+                consultar(link,pagina=True)
+                continue
+            except HTTPError as e:
+                if e.code not in (301,302,303,307,308):
+                    continue
+                link = e.headers.get('Location','')
+        link = link.split('?')[0].split('#')[0]
+        if not dominio_valido(link,loja):
+            continue
+        path = unquote(urlsplit(link).path)
+        if loja == ML and not re.search(r'/MLB-\d+',path):
+            continue
+        if loja == SHOPEE and not re.search(r'-i\.\d+\.\d+$',path):
+            continue
+        titulo = re.sub(r'(^/MLB-\d+-|_JM$|-i\.\d+\.\d+$)','',path).strip('/-').replace('-',' ')
+        yield candidato(loja,titulo,link,None,'Busca pública · conferir preço')
+
+
+def escolher(nome, candidatos):
+    tokens = set(normal(nome).split()) - {'de','do','da','e','para','com'}
+    modelos = {t for t in tokens if any(c.isdigit() for c in t)}
+    validos = []
+    for item in candidatos:
+        if not item:
+            continue
+        palavras = set(normal(item['Anúncio']).split())
+        if not modelos <= palavras or not tokens:
+            continue
+        if (palavras-tokens) & {'capa','case','bolsa','reposicao','estojo','suporte'}:
+            continue
+        score = len(tokens & palavras)/len(tokens)
+        if score >= 0.8:
+            validos.append((score,item))
+    return max(validos,key=lambda x:x[0])[1] if validos else None
+
+
+def pesquisar(nome, loja, config):
+    try:
+        if loja == ALI and config.get('ALIEXPRESS_APP_KEY'):
+            return escolher(nome,aliexpress(nome,config))
+        if loja == SHOPEE and config.get('SHOPEE_APP_ID'):
+            return escolher(nome,shopee(nome,config))
+        if loja == ML and config.get('MELI_ACCESS_TOKEN'):
+            return escolher(nome,mercadolivre(nome,config))
+        if loja == ALI:
+            return escolher(nome,ali_publico(buscas(nome)[loja]))
+        return escolher(nome,indexados(nome,loja,config))
+    except (OSError, ValueError, KeyError, IndexError, TypeError) as exc:
+        print('Consulta indisponível:',loja,type(exc).__name__,flush=True)
+        return None
+
+
+def resumo(itens):
+    ordenados = sorted(itens,key=lambda x:Decimal(x['Preço R$'] or 'Infinity'))
+    linhas = []
+    for x in ordenados:
+        if not x.get('Anúncio'):
+            continue
+        valor = 'R$ '+str(x['Preço R$']).replace('.',',') if x['Preço R$'] else 'preço a conferir'
+        linhas.append(f"{x['Loja']} · {valor} · {x['Anúncio'][:85]} ({x['Origem']})")
+    if not linhas:
+        return 'Sem correspondência confirmada. Use as buscas por loja.'
+    return '\n'.join(linhas+['Candidatos sem frete. Confira modelo, variação e condições na loja.'])
+
+
+def sincronizar(produtos, listar, tabela, config):
+    catalogo = {}
+    for item in listar(OFERTAS):
+        catalogo.setdefault(item['ID produto'],[]).append(item)
+    agora = datetime.now(timezone.utc)
+    processados = 0
+    for p in produtos:
+        nome = (p['Produto'] or '').strip()
+        if not nome or (p['Status'] or {}).get('id') in (2688,2689,2691):
+            continue
+        pid = str(p['id'])
+        itens = catalogo.get(pid,[])
+        patch = {'Busca '+k:v for k,v in buscas(nome).items()}
+        try:
+            antigo = agora-datetime.fromisoformat(p['Última pesquisa']) >= timedelta(days=1)
+        except (TypeError,ValueError):
+            antigo = True
+        if processados < 1 and (antigo or p['Pesquisar novamente']):
+            for loja in LOJAS:
+                atual = next((x for x in itens if x['Loja']==loja),None)
+                if atual and (atual['Selecionar'] or atual['Link de afiliado próprio']):
+                    continue
+                achado = pesquisar(nome,loja,config)
+                if not achado:
+                    continue
+                if atual and atual['Origem'].startswith('Índice') and not achado['Link de afiliado próprio']:
+                    continue
+                if atual and atual['Preço R$'] and not achado['Preço R$'] and not achado['Link de afiliado próprio']:
+                    continue
+                registro = {'Produto':nome,'ID produto':pid,'Consulta':agora.isoformat(timespec='minutes'),**achado}
+                if atual:
+                    registro = {**registro,'Resultado':''}
+                    atual.update(tabela(OFERTAS,atual['id'],registro))
+                else:
+                    itens.append(tabela(OFERTAS,data=registro))
+            patch.update({'Última pesquisa':agora.isoformat(timespec='minutes'),'Pesquisar novamente':False})
+            processados += 1
+        selecionadas = [x for x in itens if x['Selecionar']]
+        for oferta in selecionadas:
+            link = (oferta['Link de afiliado próprio'] or '').strip()
+            falha = 'Conversão indisponível. Confira as credenciais e solicite nova pesquisa.'
+            if not link and len(selecionadas)==1 and (oferta['Resultado']!=falha or p['Pesquisar novamente']):
+                try:
+                    link = converter(oferta, config)
+                except (OSError, KeyError, ValueError, IndexError, TypeError):
+                    link = ''
+                if link and tabela(OFERTAS,oferta['id']) == oferta:
+                    tabela(OFERTAS,oferta['id'],{'Link de afiliado próprio':link})
+                elif link:
+                    continue
+            if len(selecionadas)>1:
+                msg = 'Selecione somente uma oferta por produto.'
+            elif not link and oferta['Loja'] == ML:
+                msg = 'Cole o link da sua conta gerado no Gerador de links do Mercado Livre.'
+            elif not link:
+                msg = falha
+            elif not dominio_valido(link,oferta['Loja']) or link in (p['Referência original'],oferta['Página da loja'],*buscas(nome).values()):
+                msg = 'Informe um link de afiliado da loja, diferente da referência e do anúncio.'
+            elif p['Link de afiliado próprio'] and link != p['Link de afiliado próprio']:
+                msg = 'Já há um link na curadoria. Confira antes de substituir.'
+            else:
+                patch.update({'Link de afiliado próprio':link,'Loja':oferta['Loja']})
+                msg = 'Vinculado à curadoria. Confira antes de aprovar.'
+            # Só confirmar vínculo depois que a gravação na curadoria tiver sucesso.
+            if 'Loja' in patch and not p.get('Link de afiliado próprio'):
+                msg = 'Vinculação em andamento.'
+            if oferta['Resultado']!=msg:
+                tabela(OFERTAS,oferta['id'],{'Resultado':msg})
+        patch['Comparação de ofertas'] = resumo(itens)
+        mudancas = {k:v for k,v in patch.items() if p.get(k)!=v}
+        if mudancas and tabela(581,p['id']) == p:
+            tabela(581,p['id'],mudancas)
+    return processados
