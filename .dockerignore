@@ -6,3 +6,5 @@ data
 .git
 client_secret*.json
 __pycache__
+.env*
+.serena
