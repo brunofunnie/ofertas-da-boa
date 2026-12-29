@@ -232,6 +232,101 @@ def resumo(itens):
     return '\n'.join(linhas+['Candidatos sem frete. Confira modelo, variação e condições na loja.'])
 
 
+LOTES_ML = 597
+ETIQUETA_ML = 'ofertasdaboa'
+GERADOR_ML = 'https://www.mercadolivre.com.br/afiliados/linkbuilder#hub'
+
+
+def assinatura_lote(ids, urls, chave):
+    dados = json.dumps([ids, urls, ETIQUETA_ML], ensure_ascii=False).encode()
+    return hmac.new(chave.encode(), dados, hashlib.sha256).hexdigest()
+
+
+def preparar_lote(ofertas, chave):
+    ids = [item['id'] for item in ofertas]
+    urls = '\n'.join(item['Página da loja'] for item in ofertas)
+    nomes = '\n'.join(f"{i}. {item['Produto']}" for i, item in enumerate(ofertas, 1))
+    return {
+        'Lote': 'ML · ' + ', '.join(map(str, ids)),
+        'URLs originais': urls, 'Produtos na ordem': nomes,
+        'Controle': json.dumps([ids, assinatura_lote(ids, urls, chave)]),
+        'Gerador': GERADOR_ML, 'Etiqueta': ETIQUETA_ML,
+        'Resultado': 'Aguardando links curtos do gerador oficial.',
+    }
+
+
+def validar_retorno(lote, itens):
+    if lote['Etiqueta'] != ETIQUETA_ML:
+        raise ValueError('Confira a etiqueta ofertasdaboa.')
+    links = (lote['Links curtos'] or '').strip().splitlines()
+    links = [link.strip() for link in links]
+    if len(links) != len(itens):
+        raise ValueError(f'Esperados {len(itens)} links, recebidos {len(links)}. Copie todos novamente.')
+    if any(not re.fullmatch(r'https://meli\.la/[a-zA-Z0-9_-]+', link) for link in links):
+        raise ValueError('Use Links curtos, um endereço https://meli.la/ por linha.')
+    if len(set(links)) != len(links):
+        raise ValueError('Há links repetidos. Confira o lote inteiro.')
+    updates = []
+    for item, link in zip(itens, links):
+        if item['Link de afiliado próprio'] and item['Link de afiliado próprio'] != link:
+            raise ValueError('Uma oferta já tem outro link. Confira a tabela Ofertas.')
+        if not item['Link de afiliado próprio']:
+            updates.append({'id': item['id'], 'Link de afiliado próprio': link,
+                            'Resultado': 'Link importado · ' + ETIQUETA_ML})
+    return updates
+
+
+def lotes_mercado_livre(listar, tabela, chave):
+    ofertas = {o['id']:o for o in listar(OFERTAS) if o['Loja'] == ML}
+    pendentes = set()
+    for lote in listar(LOTES_ML):
+        estado = lote['Resultado'] or ''
+        if estado.startswith(('Importado ·', 'Cancelado ·')):
+            continue
+        try:
+            ids, assinatura = json.loads(lote['Controle'] or '[]')
+            urls = (lote['URLs originais'] or '').replace('\r\n', '\n')
+            if not hmac.compare_digest(assinatura, assinatura_lote(ids, urls, chave)):
+                raise ValueError()
+            itens = [ofertas[i] for i in ids]
+            if [item['Página da loja'] for item in itens] != urls.splitlines():
+                raise ValueError()
+        except (KeyError, ValueError, TypeError):
+            tabela(LOTES_ML, lote['id'], {'Resultado':'Cancelado · lista alterada. Use o novo lote.'})
+            continue
+        pendentes.update(ids)
+        if not lote['Confirmei ordem e etiqueta']:
+            continue
+        try:
+            updates = validar_retorno(lote, itens)
+            usados = {o['Link de afiliado próprio'] for o in ofertas.values() if o['id'] not in ids}
+            if any(u['Link de afiliado próprio'] in usados for u in updates):
+                raise ValueError('Um dos links já pertence a outra oferta.')
+            if tabela(LOTES_ML, lote['id']) != lote or any(tabela(OFERTAS, o['id']) != o for o in itens):
+                continue
+            if updates:
+                tabela(OFERTAS, 'batch', {'items':updates})
+                for update in updates:
+                    ofertas[update['id']].update(update)
+            resultado = f'Importado · {len(ids)} links. Selecione as ofertas desejadas em Ofertas.'
+        except ValueError as erro:
+            resultado = str(erro)
+        tabela(LOTES_ML, lote['id'], {'Resultado':resultado, 'Confirmei ordem e etiqueta':False})
+
+    fila = []
+    for item in ofertas.values():
+        url = item['Página da loja'] or ''
+        if item['id'] in pendentes or item['Link de afiliado próprio']:
+            continue
+        if not dominio_valido(url, ML) or urlsplit(url).hostname == 'meli.la':
+            continue
+        if not re.search(r'/MLB[U]?-?\d+', urlsplit(url).path):
+            continue
+        fila.append(item)
+    for inicio in range(0, len(fila), 5):
+        tabela(LOTES_ML, data=preparar_lote(fila[inicio:inicio+5], chave))
+
+
 def sincronizar(produtos, listar, tabela, config):
     catalogo = {}
     for item in listar(OFERTAS):
@@ -285,7 +380,7 @@ def sincronizar(produtos, listar, tabela, config):
             if len(selecionadas)>1:
                 msg = 'Selecione somente uma oferta por produto.'
             elif not link and oferta['Loja'] == ML:
-                msg = 'Cole o link da sua conta gerado no Gerador de links do Mercado Livre.'
+                msg = 'Use a tabela Lotes Mercado Livre para importar os links do gerador.'
             elif not link:
                 msg = falha
             elif not dominio_valido(link,oferta['Loja']) or link in (p['Referência original'],oferta['Página da loja'],*buscas(nome).values()):
@@ -304,4 +399,5 @@ def sincronizar(produtos, listar, tabela, config):
         mudancas = {k:v for k,v in patch.items() if p.get(k)!=v}
         if mudancas and tabela(581,p['id']) == p:
             tabela(581,p['id'],mudancas)
+    lotes_mercado_livre(listar, tabela, config["COLETA_TOKEN"])
     return processados

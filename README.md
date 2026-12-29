@@ -46,3 +46,9 @@ Na tabela Ofertas, confira o anúncio, a variação, o preço e a origem. Preço
 O coletor usa o arquivo privado coleta.env da VPS. A Shopee Afiliados requer SHOPEE_APP_ID e SHOPEE_APP_SECRET. AliExpress Portals requer ALIEXPRESS_APP_KEY, ALIEXPRESS_APP_SECRET e ALIEXPRESS_TRACKING_ID. O token opcional MELI_ACCESS_TOKEN habilita a consulta ao catálogo do Mercado Livre. Para essa loja, gere o link pelo Gerador de links do programa de afiliados. Depois de alterar as credenciais, reinicie o serviço coleta pelo Dockhand e solicite nova pesquisa.
 
 Sem credenciais, a busca usa referências públicas indexadas para Mercado Livre e Shopee e os anúncios em BRL da página pública do AliExpress. Os resultados podem ser incompletos. O campo de afiliado fica reservado para links retornados pela conta do programa ou informados pelo operador.
+
+## Mercado Livre em lote
+
+Na tabela Lotes Mercado Livre, copie a célula URLs originais e cole no [gerador oficial](https://www.mercadolivre.com.br/afiliados/linkbuilder#hub). Confira a etiqueta ofertasdaboa, gere os links curtos e use Copiar todos. Abra a célula Links curtos para edição, cole o bloco inteiro e marque Confirmei ordem e etiqueta. Cada linha corresponde à mesma posição na lista original. A etiqueta e a ordem efetiva dos destinos precisam ser conferidas no gerador, pois o endereço curto é opaco.
+
+A cada execução, o coletor agrupa até cinco anúncios pendentes por lote. O coletor confere a lista original, o formato, a quantidade e a duplicidade dos links e grava o retorno na tabela Ofertas. Se houver erro, corrija o lote e confirme novamente. A seleção da oferta e a aprovação do produto são etapas separadas.
