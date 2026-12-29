@@ -261,13 +261,23 @@ def validar_retorno(lote, itens):
     links = (lote['Links curtos'] or '').strip().splitlines()
     links = [link.strip() for link in links]
     if len(links) != len(itens):
-        raise ValueError(f'Esperados {len(itens)} links, recebidos {len(links)}. Copie todos novamente.')
-    if any(not re.fullmatch(r'https://meli\.la/[a-zA-Z0-9_-]+', link) for link in links):
-        raise ValueError('Use Links curtos, um endereço https://meli.la/ por linha.')
-    if len(set(links)) != len(links):
+        raise ValueError(f'Esperadas {len(itens)} linhas, recebidas {len(links)}. Use PAUSADO na posição de cada anúncio pausado.')
+    ativos = [link for link in links if link != 'PAUSADO']
+    if any(not re.fullmatch(r'https://meli\.la/[a-zA-Z0-9_-]+', link) for link in ativos):
+        raise ValueError('Use um endereço https://meli.la/ ou PAUSADO por linha.')
+    if len(set(ativos)) != len(ativos):
         raise ValueError('Há links repetidos. Confira o lote inteiro.')
     updates = []
     for item, link in zip(itens, links):
+        if link == 'PAUSADO':
+            if item['Link de afiliado próprio']:
+                raise ValueError('O anúncio indicado como pausado já possui um link. Confira a posição.')
+            if not item.get('Anúncio pausado'):
+                updates.append({'id': item['id'], 'Anúncio pausado': True, 'Selecionar': False,
+                                'Resultado': 'Anúncio pausado no Mercado Livre.'})
+            continue
+        if item.get('Anúncio pausado'):
+            raise ValueError('Há um link na posição de um anúncio pausado. Confira o lote.')
         if item['Link de afiliado próprio'] and item['Link de afiliado próprio'] != link:
             raise ValueError('Uma oferta já tem outro link. Confira a tabela Ofertas.')
         if not item['Link de afiliado próprio']:
@@ -294,13 +304,17 @@ def lotes_mercado_livre(listar, tabela, chave):
         except (KeyError, ValueError, TypeError):
             tabela(LOTES_ML, lote['id'], {'Resultado':'Cancelado · lista alterada. Use o novo lote.'})
             continue
-        pendentes.update(ids)
         if not lote['Confirmei ordem e etiqueta']:
+            if any(o.get('Anúncio pausado') for o in itens) and not lote['Links curtos']:
+                tabela(LOTES_ML, lote['id'], {'Resultado':'Cancelado · anúncio pausado. Use o novo lote.'})
+                continue
+            pendentes.update(ids)
             continue
+        pendentes.update(ids)
         try:
             updates = validar_retorno(lote, itens)
             usados = {o['Link de afiliado próprio'] for o in ofertas.values() if o['id'] not in ids}
-            if any(u['Link de afiliado próprio'] in usados for u in updates):
+            if any(u['Link de afiliado próprio'] in usados for u in updates if 'Link de afiliado próprio' in u):
                 raise ValueError('Um dos links já pertence a outra oferta.')
             if tabela(LOTES_ML, lote['id']) != lote or any(tabela(OFERTAS, o['id']) != o for o in itens):
                 continue
@@ -308,7 +322,8 @@ def lotes_mercado_livre(listar, tabela, chave):
                 tabela(OFERTAS, 'batch', {'items':updates})
                 for update in updates:
                     ofertas[update['id']].update(update)
-            resultado = f'Importado · {len(ids)} links. Selecione as ofertas desejadas em Ofertas.'
+            pausados = sum(bool(item.get('Anúncio pausado')) for item in itens)
+            resultado = f'Importado · Links: {len(ids)-pausados}. Anúncios pausados: {pausados}. Confira em Ofertas.'
         except ValueError as erro:
             resultado = str(erro)
         tabela(LOTES_ML, lote['id'], {'Resultado':resultado, 'Confirmei ordem e etiqueta':False})
@@ -316,7 +331,7 @@ def lotes_mercado_livre(listar, tabela, chave):
     fila = []
     for item in ofertas.values():
         url = item['Página da loja'] or ''
-        if item['id'] in pendentes or item['Link de afiliado próprio']:
+        if item['id'] in pendentes or item['Link de afiliado próprio'] or item.get('Anúncio pausado'):
             continue
         if not dominio_valido(url, ML) or urlsplit(url).hostname == 'meli.la':
             continue
@@ -328,6 +343,7 @@ def lotes_mercado_livre(listar, tabela, chave):
 
 
 def sincronizar(produtos, listar, tabela, config):
+    lotes_mercado_livre(listar, tabela, config["COLETA_TOKEN"])
     catalogo = {}
     for item in listar(OFERTAS):
         catalogo.setdefault(item['ID produto'],[]).append(item)
@@ -338,7 +354,8 @@ def sincronizar(produtos, listar, tabela, config):
         if not nome or (p['Status'] or {}).get('id') in (2688,2689,2691):
             continue
         pid = str(p['id'])
-        itens = catalogo.get(pid,[])
+        registros = catalogo.get(pid,[])
+        itens = [item for item in registros if not item.get('Anúncio pausado')]
         patch = {'Busca '+k:v for k,v in buscas(nome).items()}
         try:
             antigo = agora-datetime.fromisoformat(p['Última pesquisa']) >= timedelta(days=1)
@@ -346,6 +363,8 @@ def sincronizar(produtos, listar, tabela, config):
             antigo = True
         if processados < 1 and (antigo or p['Pesquisar novamente']):
             for loja in LOJAS:
+                if any(x['Loja']==loja and x.get('Anúncio pausado') for x in registros):
+                    continue
                 atual = next((x for x in itens if x['Loja']==loja),None)
                 if atual and (atual['Selecionar'] or atual['Link de afiliado próprio']):
                     continue
@@ -399,5 +418,4 @@ def sincronizar(produtos, listar, tabela, config):
         mudancas = {k:v for k,v in patch.items() if p.get(k)!=v}
         if mudancas and tabela(581,p['id']) == p:
             tabela(581,p['id'],mudancas)
-    lotes_mercado_livre(listar, tabela, config["COLETA_TOKEN"])
     return processados
