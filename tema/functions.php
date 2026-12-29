@@ -98,3 +98,5 @@ add_action('enqueue_block_editor_assets', function () {
         'wp-plugins', 'wp-data', 'wp-core-data',
     ], filemtime(__DIR__.'/editor.js'), true);
 });
+
+require_once __DIR__.'/curadoria.php';
