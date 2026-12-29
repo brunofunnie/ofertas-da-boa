@@ -1,43 +1,112 @@
 /*
 Theme Name: Ofertas da Boa
-Version: 2.0
+Version: 3.0
 */
-.topo { padding:18px 0; border-bottom:1px solid #e0e8e4 }
-.topo .wp-block-site-title { font-size:24px; font-weight:850; letter-spacing:-1.3px }
-.topo .marca { padding:0; font-size:25px; font-weight:800; border-radius:13px; width:42px; text-align:center; transform:rotate(-10deg) }
-.topo .wp-block-search { width:48% }
-.topo .wp-block-search__input { border:0; background:#f3f6f5; padding:12px 18px; border-radius:30px; min-width:0 }
-.categorias,.categorias .wp-block-categories-list { display:flex; gap:10px; padding:0; list-style:none; overflow:auto; white-space:nowrap }
-.categorias { margin-bottom:20px }
-.categorias a { display:block; font-size:14px; background:var(--wp--preset--color--neve); font-weight:600; padding:9px 19px; border-radius:40px }
-.categorias a:hover,.categorias .current-cat>a,.categorias .current-menu-item>a { background:var(--wp--preset--color--verde); color:white }
-.destaques.wp-block-post-template { display:flex; overflow:auto; scroll-snap-type:x mandatory; border-radius:24px }
-.destaques>li { flex:0 0 100%; scroll-snap-align:start; margin:0 }
-.hero.wp-block-group { position:relative; padding:0 }
-.hero .wp-block-post-featured-image { position:absolute; right:0; width:64%; height:100%; mask-image:linear-gradient(90deg,transparent,black 30%) }
-.hero .wp-block-post-featured-image :is(a,img) { display:block; height:100%; width:100%; object-fit:cover }
-.hero .chamada { position:relative; width:45%; padding:4% 0 4% 5%; margin:0 }
-.chamada strong,.card .wp-block-post-terms { font-size:12px; letter-spacing:1px; text-transform:uppercase; font-weight:700 }
-.chamada .botao { padding:14px 23px; border-radius:32px; font-size:15px; font-weight:650; display:inline-block }
-.card { border:1px solid #e0e8e4; border-radius:18px; overflow:hidden; height:100% }
-.card:hover { box-shadow:0 5px 18px #16291f17 }
-.card .card-info { padding:18px; margin:0 }
-.card .wp-block-read-more { font-size:14px; font-weight:650 }
-.capa img { border-radius:20px; max-height:520px; object-fit:contain; background:#f7f8f7 }
-.partner.wp-element-button { display:block; text-align:center; margin:14px 0; background:var(--wp--preset--color--verde) }
-.partner:hover { filter:brightness(.85) }
-.spec { padding:10px; border-bottom:1px solid #e0e8e4 }
-.wp-block-ofertas-videos iframe { aspect-ratio:16/9; width:100%; height:auto }
-.aviso { margin-top:54px; border-top:1px solid #e0e8e4; padding:28px 0; color:#52615c; font-size:14px }
-@media(max-width:800px) {
- .catalogo.wp-block-post-template.is-layout-grid { grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px }
- .card .card-info { padding:12px }
- .card h3 { font-size:17px }
+:root {
+ --red:var(--wp--preset--color--tomate,#b52518);
+ --peach:#ffdac0;
+ --paper:#fff4e8;
+ --rail:clamp(252px,21.53vw,310px);
+ --pad:clamp(24px,3.6vw,60px);
 }
-@media(max-width:640px) {
- .topo .wp-block-search { width:100% }
- .hero .wp-block-post-featured-image { position:static; width:100%; height:210px; mask-image:linear-gradient(black 70%,transparent) }
- .hero .chamada { width:auto; padding:0 20px 24px }
- .hero h1 { font-size:32px }
- .card .wp-block-post-terms { font-size:10px }
+.wp-site-blocks {padding:36px var(--pad) 0 calc(var(--rail) + var(--pad));max-width:1500px;margin:auto}
+.wp-site-blocks > * {box-sizing:border-box}
+.wp-site-blocks > main {position:relative;margin-top:44px}
+a:hover {text-decoration:underline}
+.lateral {background:var(--red);color:white}
+.wp-site-blocks .lateral {position:fixed;inset:var(--wp-admin--admin-bar--height,0px) auto 0 0;width:var(--rail);overflow:auto;z-index:3;box-sizing:border-box;padding:36px 20px;display:flex;flex-direction:column;gap:30px}
+.lateral .marca {display:block;padding:0 8px 30px;border-bottom:1px solid #ffffff42}
+.marca img {display:block;width:100%;height:auto;max-width:250px;margin:auto}
+.lateral nav {margin:0 0 12px;display:grid;gap:10px}
+.lateral strong {font-size:14px;letter-spacing:2px;text-transform:uppercase;color:var(--peach);margin:4px 16px 10px}
+.lateral nav a {display:flex;gap:15px;align-items:center;padding:8px 14px;min-height:42px;font-weight:650;letter-spacing:-.35px;font-size:clamp(16px,1.25vw,18px);border-radius:16px}
+.lateral nav a:is(:hover,[aria-current]) {background:var(--paper);color:var(--red);text-decoration:none}
+.lateral nav img {width:42px;height:42px;border-radius:50%;object-fit:cover}
+.lateral i {width:12px;height:12px;border-radius:3px;background:currentColor;box-shadow:15px 0,0 15px,15px 15px;margin:-15px 22px 0 8px}
+.lateral .explicacao {margin:auto 4px 0;background:#931d13;border-radius:24px;padding:24px;font-size:16px;line-height:1.4}
+.explicacao h2 {font-size:23px}
+.explicacao p {margin:12px 0 0}
+.explicacao:before,.home main>h1:after {content:"";display:inline-block;background:#ffcb48;clip-path:polygon(50% 0,61% 30%,70% 39%,100% 50%,70% 61%,61% 70%,50% 100%,39% 70%,30% 61%,0 50%,30% 39%,39% 30%);width:44px;height:44px;margin:0 0 14px}
+.home main>h1:after {margin:0 0 0 20px;width:.85em;height:.85em}
+.topo.wp-block-group {display:flex;gap:clamp(14px,2.5vw,40px);align-items:center;margin:0;font-weight:650}
+.topo .wp-block-search {flex:1;min-width:0}
+.topo .wp-block-search__inside-wrapper {border-radius:36px;background:white;flex-direction:row-reverse;min-height:56px}
+.topo .wp-block-search__input,.topo .wp-block-search__button {border:none;background:transparent;color:#523a31;margin:0;font-size:17px;padding:0 18px}
+.topo .wp-block-search__input {padding-left:0;border-radius:0 36px 36px 0}
+.topo details,.ordem {position:relative;margin:0;z-index:2}
+summary {cursor:pointer;list-style:none}
+summary::-webkit-details-marker {display:none}
+.topo details:last-child summary,.filtros a,.ordem summary {display:inline-block;padding:11px 24px;border-radius:40px;background:var(--peach);color:var(--red);font-weight:700}
+.topo details>div,.ordem div {position:absolute;top:calc(100% + 8px);right:0;width:min(290px,74vw);padding:20px;background:white;box-shadow:0 10px 40px #51190025;border-radius:16px;font-weight:450}
+.wp-site-blocks main>h1 {font-size:clamp(34px,3.75vw,54px);font-weight:850;max-width:77%;overflow-wrap:anywhere}
+.filtros {margin:32px 0 36px}
+.filtros nav {display:flex;flex-wrap:wrap;gap:12px}
+.filtros .ordem {position:absolute;top:6px;right:0;z-index:1}
+.ordem summary {background:white;color:inherit}
+.filtros a {color:inherit;font-size:16px;padding:10px 24px}
+.filtros a:is([aria-current],:hover) {background:var(--red);color:white;text-decoration:none}
+.ordem div {width:194px;padding:8px}
+.ordem a {display:block;background:white}
+.catalogo.wp-block-post-template.is-layout-grid {grid-template-columns:repeat(3,minmax(0,1fr));gap:22px}
+.card {background:white;padding:10px;border-radius:24px;box-sizing:border-box;height:100%;display:flex;flex-direction:column}
+.card figure img {border-radius:17px;object-fit:cover;aspect-ratio:308/200}
+.card .card-info {padding:0 10px 8px;margin-top:15px;display:flex;flex:1;flex-direction:column;gap:6px}
+.card-info>* {margin:0}
+.card-info .wp-block-post-terms {font-size:14px;font-weight:700}
+.card-info h3 {font-size:clamp(20px,1.53vw,24px);letter-spacing:-.035em}
+.card-info .wp-block-post-excerpt {color:#735f58;line-height:1.4;margin-bottom:6px}
+.card .wp-block-read-more {font-weight:700;margin-top:auto;display:flex;align-items:center;justify-content:space-between}
+.card .wp-block-read-more:after {content:"→";font-size:23px;border-radius:50%;background:var(--red);color:white;text-align:center;width:43px;line-height:43px}
+.wp-block-query-pagination {color:var(--red);font-size:18px;font-weight:700;padding:10px}
+.capa img {border-radius:20px;max-height:520px;object-fit:contain;background:white}
+.partner.wp-element-button {display:block;text-align:center;margin:14px 0;background:var(--red)}
+.spec {padding:10px;border-bottom:1px solid #eadbd3}
+.wp-block-ofertas-videos iframe {aspect-ratio:16/9;width:100%;height:auto}
+.aviso {margin-top:44px;border-top:1px solid #eadbd3;padding:24px 0;color:#735f58;font-size:14px}
+@media(max-width:1150px) {
+ .catalogo.wp-block-post-template.is-layout-grid {grid-template-columns:repeat(2,minmax(0,1fr))}
+ .topo {font-size:14px}
+ .topo details:last-child summary {padding:10px 14px}
+ .wp-site-blocks main>h1 {max-width:66%}
 }
+@media(max-width:960px) {
+ .wp-site-blocks {padding:0 var(--pad)}
+ .wp-site-blocks .lateral {position:static;width:auto;margin:0 calc(-1 * var(--pad));padding:18px var(--pad) 12px;gap:14px}
+ .lateral .marca {padding:0;border:0}
+ .marca img {width:215px}
+ .lateral .explicacao,.lateral strong {display:none}
+ .lateral nav,.filtros nav {display:flex;flex-wrap:nowrap;overflow:auto;white-space:nowrap;gap:8px;margin:0;scrollbar-width:thin}
+ .lateral nav a {font-size:14px;padding:5px 12px;gap:9px;min-height:32px}
+ .lateral nav img {width:30px;height:30px}
+ .topo.wp-block-group {margin-top:20px}
+ .wp-site-blocks > main {margin-top:26px}
+}
+@media(max-width:700px) {
+ :root {--pad:16px}
+ .topo.wp-block-group {flex-wrap:wrap;justify-content:space-between;gap:12px}
+ .topo .wp-block-search {flex-basis:100%}
+ .topo .wp-block-search__inside-wrapper {min-height:46px}
+ .topo details:first-of-type div {left:0}
+ .wp-site-blocks main>h1 {max-width:none;font-size:31px}
+ .home main>h1:after {margin-left:8px}
+ .filtros {display:flex;flex-direction:column;gap:12px;margin:16px 0}
+ .filtros .ordem {position:relative;top:0;align-self:flex-start}
+ .ordem div {left:0}
+ .filtros a,.ordem summary {padding:10px 16px;font-size:14px}
+ .catalogo.wp-block-post-template.is-layout-grid {gap:12px}
+ .card {padding:7px;border-radius:16px}
+ .card figure img {border-radius:12px;aspect-ratio:1!important}
+ .card .card-info {padding:0 4px 4px;margin-top:8px}
+ .card-info h3 {font-size:18px}
+ .card-info .wp-block-post-excerpt,.card-info .wp-block-post-terms,.card .wp-block-read-more {font-size:13px}
+ .card .wp-block-read-more:after {width:30px;line-height:30px;font-size:19px}
+}
+@media(max-width:369px) {
+ .catalogo.wp-block-post-template.is-layout-grid {grid-template-columns:1fr}
+}
+.card .card-info > * {margin-block-start:0}
+.card .card-info .wp-block-read-more {width:100%;margin-top:auto}
+.card .wp-block-post-excerpt__excerpt {display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.card .wp-block-post-featured-image {position:relative}
+.demo {background:#fff4e8;color:#752213;border-radius:16px;padding:3px 10px;font-size:12px;font-weight:700}
+.card .demo {position:absolute;left:8px;top:8px}

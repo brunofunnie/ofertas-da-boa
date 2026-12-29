@@ -104,3 +104,4 @@ add_action('enqueue_block_editor_assets', function () {
 });
 
 require_once __DIR__.'/curadoria.php';
+require_once __DIR__.'/catalogo.php';

@@ -11,15 +11,21 @@ Vitrine WordPress com MySQL 8.4. O Docker Compose mantém dois volumes, um para 
 
 ## Catálogo
 
-Em Produtos → Adicionar produto, escolha a categoria, a imagem destacada e o resumo. Use blocos para o texto e a galeria. Na barra lateral do Gutenberg, em Produto → Detalhes da vitrine, informe características, lojas e links de afiliado. Para vídeos, inclua o autor e o link original. O WordPress incorpora vídeos de provedores compatíveis. Fixe o produto para destacá-lo na página inicial. Use Rascunho para preparar uma oferta antes de publicar.
+Em Produtos → Adicionar produto, escolha a categoria, a imagem destacada e o resumo. Use blocos para o texto e a galeria. Na barra lateral do Gutenberg, em Produto → Detalhes da vitrine, informe características, lojas e links de afiliado. Para vídeos, inclua o autor e o link original. O WordPress incorpora vídeos de provedores compatíveis. Use tags de produto para as seleções como “Para presentear”. As categorias com produtos aparecem no menu, com foto automática. Use Rascunho para preparar uma oferta antes de publicar.
 
 Para parar, use `docker compose stop`. Para iniciar novamente, use `docker compose up -d`. O conteúdo cadastrado fica nos volumes locais e precisa de backup separado do tema.
 
 ## Editor do site
 
-Em Aparência → Editor, abra Modelos para editar a página inicial, a página de produto (post individual), os arquivos de categoria e a busca. O bloco de consulta dos destaques exibe os produtos fixos. A parte “Grade e cartões de produtos” controla os cartões usados na página inicial, nas categorias e na busca. As partes de modelo também incluem o cabeçalho e o rodapé.
+Em Aparência → Editor, abra Modelos para editar a página inicial, a página de produto (post individual), os arquivos de categoria e a busca. O catálogo mostra seis produtos por vez, ordenados por data ou nome. As seleções vêm das tags com produtos publicados. A parte “Grade e cartões de produtos” controla os cartões usados na página inicial, nas categorias e na busca. As partes de modelo também incluem o cabeçalho e o rodapé.
 
 No modelo de produto, os blocos Links de afiliado, Características e Vídeos com crédito usam os dados do produto atual. Mova os blocos para alterar a posição dessas seções. As alterações salvas no Editor do site ficam no banco do WordPress e têm prioridade sobre os arquivos do tema.
+
+## Publicação
+
+O domínio ofertasdaboa.com.br e o www usam o destino HTTP ofertas-vitrine-gateway na porta 80 da rede compartilhada. O www redireciona para o domínio principal. A administração fica em https://vitrine.ofertasdaboa.com.br/wp-admin/ atrás do Cloudflare Access. Mantenha os links permanentes no formato simples para as rotas públicas do gateway. No domínio público apenas a raiz e os recursos estáticos permitidos são servidos. Ao alterar gateway.conf, valide e recarregue o nginx do gateway.
+
+Os exemplos são identificados pelo nome de loja “Mercado Livre (busca de exemplo)” e levam a buscas sem comissão. Antes do lançamento comercial, substitua os exemplos por produtos revisados e reveja a visibilidade nos mecanismos de pesquisa em Configurações → Leitura.
 
 ## Curadoria na VPS
 

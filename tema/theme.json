@@ -3,28 +3,28 @@
   "version": 3,
   "settings": {
     "appearanceTools": true,
-    "layout": { "contentSize": "820px", "wideSize": "1180px" },
+    "layout": { "contentSize": "820px", "wideSize": "1600px" },
     "color": {
       "palette": [
-        { "slug": "floresta", "name": "Floresta", "color": "#142720" },
-        { "slug": "verde", "name": "Verde", "color": "#007652" },
-        { "slug": "sol", "name": "Sol", "color": "#ffda35" },
-        { "slug": "neve", "name": "Neve", "color": "#f3f6f5" },
+        { "slug": "cafe", "name": "Café", "color": "#311914" },
+        { "slug": "tomate", "name": "Tomate", "color": "#b52518" },
+        { "slug": "sol", "name": "Sol", "color": "#ffcb48" },
+        { "slug": "creme", "name": "Creme", "color": "#fff4e8" },
         { "slug": "branco", "name": "Branco", "color": "#ffffff" }
       ]
     }
   },
   "styles": {
-    "color": { "text": "var:preset|color|floresta", "background": "var:preset|color|branco" },
+    "color": { "text": "var:preset|color|cafe", "background": "var:preset|color|creme" },
     "typography": { "fontFamily": "system-ui, sans-serif", "lineHeight": "1.55" },
-    "spacing": { "blockGap": "1.2rem", "padding": { "left": "4vw", "right": "4vw" } },
+    "spacing": { "blockGap": "1.2rem", "padding": { "left": "0", "right": "0" } },
     "elements": {
       "link": { "color": { "text": "inherit" }, "typography": { "textDecoration": "none" } },
       "heading": { "typography": { "letterSpacing": "-0.045em", "lineHeight": "1.08" } },
       "h1": { "typography": { "fontSize": "clamp(34px,4.3vw,60px)" } },
       "h2": { "typography": { "fontSize": "28px" } },
       "h3": { "typography": { "fontSize": "20px" } },
-      "button": { "border": { "radius": "40px" }, "color": { "background": "var:preset|color|floresta" } }
+      "button": { "border": { "radius": "40px" }, "color": { "background": "var:preset|color|cafe" } }
     }
   },
   "templateParts": [

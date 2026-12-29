@@ -30,5 +30,12 @@ foreach (array_reverse($items, true) as $i => [$title,$cat,$summary,$body,$specs
     if (is_wp_error($image)) WP_CLI::error($image);
     update_post_meta($image, '_wp_attachment_image_alt', $title);
     set_post_thumbnail($id, $image);
-    if (!$i) stick_post($id);
+    $tags = [
+        'Para o dia a dia' => [0, 1, 4, 7],
+        'Para presentear' => [2, 3, 6],
+        'Para trabalhar' => [0, 5],
+    ];
+    foreach ($tags as $tag => $indices) {
+        if (in_array($i, $indices, true)) wp_add_post_tags($id, [$tag]);
+    }
 }

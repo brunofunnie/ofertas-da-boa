@@ -76,3 +76,13 @@
         });
     }
 })();
+
+for (const [slug, title] of Object.entries({
+    explorar: 'Marca e categorias', filtros: 'Seleções por tag e ordenação', ajuda: 'Lojas e guia de compra'
+})) {
+    wp.blocks.registerBlockType('ofertas/' + slug, {
+        apiVersion: 3, title, category: 'theme', icon: 'screenoptions', supports: { html: false },
+        edit: () => wp.element.createElement('div', wp.blockEditor.useBlockProps(), title),
+        save: () => null,
+    });
+}
