@@ -5,56 +5,14 @@ import sys
 import time
 from decimal import Decimal
 from pathlib import Path
-from urllib.parse import urlsplit, parse_qs
+from urllib.parse import urlsplit
 import ofertas
-
-
-def codigo_ml(url):
-    u = urlsplit(url)
-    match = re.match(r'/MLB-?(\d+)(?:-|/|$)',u.path)
-    wid = 'MLB'+match[1] if match else parse_qs(u.fragment).get('wid',[''])[0]
-    return wid if re.fullmatch(r'MLB\d+',wid) else ''
 
 
 def centavos(valor, minimo=False):
     cents = Decimal(str(valor))*100
     if cents.is_finite() and 0 < cents <= 999999999 and cents == int(cents):
         return {'centavos':int(cents),'minimo':minimo}
-
-
-def ler_pagina(url, config, seletores):
-    corpo = json.dumps({'jsonrpc':'2.0','id':1,'method':'tools/call','params':{
-        'name':'web_scraper','arguments':{'url':url,'onlyMainContent':False,'timeoutMs':15000,
-                                          'selectors':seletores}}}).encode()
-    result = ofertas.consultar(config['EVERYTHING_HELPER_MCP_URL'],corpo,{
-        'Content-Type':'application/json','Accept':'application/json, text/event-stream',
-        'User-Agent':'mcp-client/1.0','Authorization':'Bearer '+config['EVERYTHING_HELPER_MCP_TOKEN']})['result']
-    if result.get('isError'):
-        raise RuntimeError('helper recusou a consulta')
-    return json.loads(result['content'][0]['text'])
-
-
-def destaque_ml(link, esperado, config):
-    """Lê o produto em destaque do link curto. Os demais cartões da página são recomendações."""
-    d = ler_pagina(link,config,{
-        'titulos':{'selector':'.poly-component__title','all':True},
-        'links':{'selector':'a.poly-component__title, .poly-component__title a','attr':'href','all':True},
-        'precos':{'selector':'.poly-price__current .andes-money-amount','all':True}})
-    host = urlsplit(d['finalUrl']).hostname or ''
-    dados = d.get('extracted') or {}
-    if d['statusCode'] != 200 or host != 'www.mercadolivre.com.br' or not all(
-            dados.get(k) for k in ('titulos','links','precos')):
-        return
-    titulo, url, preco = (dados[k][0] for k in ('titulos','links','precos'))
-    if 'card-featured' not in url or codigo_ml(url) != esperado:
-        return
-    # O resumo da página repete título e preço do destaque. Os dois precisam concordar.
-    resumo = re.search(r'! (.+) - R\$\s*([\d.]+(?:,\d{1,2})?) no Mercado Livre',d['content'].get('excerpt') or '')
-    cartao = re.fullmatch(r'R\$\s*([\d.]+(?:,\d{1,2})?)',preco.strip())
-    if not resumo or not cartao or ofertas.normal(resumo[1]) != ofertas.normal(titulo):
-        return
-    valores = [Decimal(m.replace('.','').replace(',','.')) for m in (resumo[2],cartao[1])]
-    return valores[0] if valores[0] == valores[1] else None
 
 
 def consultar(alvo, config):
@@ -65,7 +23,7 @@ def consultar(alvo, config):
     u = urlsplit(url)
     minimo = False
     if loja == ofertas.ML:
-        wid = codigo_ml(url)
+        wid = ofertas.codigo_ml(url)
         if not wid:
             return
         if not config.get('MELI_ACCESS_TOKEN'):
@@ -73,8 +31,8 @@ def consultar(alvo, config):
             if urlsplit(link).hostname != 'meli.la' or not all(
                     config.get('EVERYTHING_HELPER_MCP_'+k) for k in ('URL','TOKEN')):
                 return
-            valor = destaque_ml(link,wid,config)
-            return centavos(valor) if valor else None
+            destaque = ofertas.destaque_ml(link,wid,config)
+            return centavos(destaque['valor']) if destaque else None
         base = 'https://api.mercadolibre.com/items/'+wid
         headers = {'Authorization':'Bearer '+config['MELI_ACCESS_TOKEN']}
         item = ofertas.consultar(base,headers=headers)

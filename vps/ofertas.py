@@ -8,7 +8,7 @@ import unicodedata
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal, InvalidOperation
 from urllib.error import HTTPError
-from urllib.parse import quote, urlencode, urlsplit, unquote
+from urllib.parse import parse_qs, quote, urlencode, urlsplit, unquote
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 ML, SHOPEE, ALI = 'Mercado Livre', 'Shopee', 'AliExpress'
@@ -40,6 +40,56 @@ def dominio_valido(url, loja):
     return p.scheme == 'https' and not p.username and any(
         host == d or host.endswith('.'+d) for d in LOJAS.get(loja, ())
     )
+
+
+def codigo_ml(url):
+    u = urlsplit(url)
+    match = re.match(r'/MLB-?(\d+)(?:-|/|$)',u.path)
+    wid = 'MLB'+match[1] if match else parse_qs(u.fragment).get('wid',[''])[0]
+    return wid if re.fullmatch(r'MLB\d+',wid) else ''
+
+
+def ler_pagina(url, config, seletores):
+    corpo = json.dumps({'jsonrpc':'2.0','id':1,'method':'tools/call','params':{
+        'name':'web_scraper','arguments':{'url':url,'onlyMainContent':False,'timeoutMs':15000,
+                                          'selectors':seletores}}}).encode()
+    result = consultar(config['EVERYTHING_HELPER_MCP_URL'],corpo,{
+        'Content-Type':'application/json','Accept':'application/json, text/event-stream',
+        'User-Agent':'mcp-client/1.0','Authorization':'Bearer '+config['EVERYTHING_HELPER_MCP_TOKEN']})['result']
+    if result.get('isError'):
+        raise RuntimeError('helper recusou a consulta')
+    return json.loads(result['content'][0]['text'])
+
+
+def destaque_ml(link, esperado, config):
+    """Lê o produto em destaque do link curto. Os demais cartões da página são recomendações."""
+    d = ler_pagina(link,config,{
+        'titulos':{'selector':'.poly-component__title','all':True},
+        'links':{'selector':'a.poly-component__title, .poly-component__title a','attr':'href','all':True},
+        'fotos':{'selector':'.poly-card img','attr':'src','all':True},
+        'precos':{'selector':'.poly-price__current .andes-money-amount','all':True}})
+    host = urlsplit(d['finalUrl']).hostname or ''
+    dados = d.get('extracted') or {}
+    if d['statusCode'] != 200 or host != 'www.mercadolivre.com.br' or not all(
+            dados.get(k) for k in ('titulos','links','precos')):
+        return
+    titulo, url, preco = (dados[k][0] for k in ('titulos','links','precos'))
+    if 'card-featured' not in url or codigo_ml(url) != esperado:
+        return
+    # O resumo da página repete título e preço do destaque. Os dois precisam concordar.
+    resumo = re.search(r'! (.+) - R\$\s*([\d.]+(?:,\d{1,2})?) no Mercado Livre',d['content'].get('excerpt') or '')
+    cartao = re.fullmatch(r'R\$\s*([\d.]+(?:,\d{1,2})?)',preco.strip())
+    if not resumo or not cartao or normal(resumo[1]) != normal(titulo):
+        return
+    valores = [Decimal(m.replace('.','').replace(',','.')) for m in (resumo[2],cartao[1])]
+    if valores[0] != valores[1]:
+        return
+    # A foto do cartão e a do resumo precisam ter o mesmo identificador. O sufixo F é o maior tamanho.
+    capa = ((d.get('metadata') or {}).get('openGraph') or {}).get('image') or ''
+    ident = re.fullmatch(r'https://http2\.mlstatic\.com/D_NQ_NP_(\d+-[A-Z]+\d+_\d+)-[A-Z]\.\w+',capa)
+    cartao = (dados.get('fotos') or [''])[0]
+    foto = ident and ('_'+ident[1]+'-') in cartao and f'https://http2.mlstatic.com/D_NQ_NP_2X_{ident[1]}-F.webp'
+    return {'valor':valores[0],'foto':foto or ''}
 
 
 def normal(texto):

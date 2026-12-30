@@ -33,6 +33,24 @@ class TestCuradoria(unittest.TestCase):
         self.assertFalse(coleta.foto_catalogo('Barone #12',html))
         self.assertFalse(coleta.foto_catalogo('Barone #123',html.replace('mlstatic.com','example.com')))
 
+    def test_foto_do_anuncio(self):
+        foto = 'https://http2.mlstatic.com/D_NQ_NP_2X_1-MLB2_102025-F.webp'
+        catalogo = 'https://http2.mlstatic.com/catalogo.webp'
+        p = self.p|{'Produto':'X','Referência original':'https://example.com/','Item no catálogo':'Barone #1'}
+        i = self.i|{'Anúncio':'X'}
+        with patch.dict('os.environ',{'EVERYTHING_HELPER_MCP_TOKEN':'t'},clear=True), \
+             patch.object(coleta,'publico',return_value=''), \
+             patch.object(coleta,'foto_catalogo',return_value=[catalogo]), \
+             patch.object(coleta.ofertas,'destaque_ml',return_value={'valor':1,'foto':foto}) as destaque:
+            dados = coleta.detalhes(p,i)
+            self.assertEqual((dados['Fotos para conferir'],dados['Fonte das imagens']),([foto],i['Página da loja']))
+            for falha in [None,{'valor':1,'foto':''}]:
+                destaque.return_value = falha
+                dados = coleta.detalhes(p,i)
+                self.assertEqual((dados['Fotos para conferir'],dados['Fonte das imagens']),([catalogo],'https://example.com/'))
+            destaque.side_effect = RuntimeError
+            self.assertEqual(coleta.detalhes(p,i)['Fotos para conferir'],[catalogo])
+
     def test_edicao_concorrente(self):
         with patch.object(coleta,'listar',return_value=[self.i]), patch.object(coleta,'detalhes',return_value={}), \
              patch.object(coleta,'redigir',return_value=dict(Resumo='Teste',Tag='')), \

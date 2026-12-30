@@ -36,6 +36,16 @@ class Precos(unittest.TestCase):
                      content=dict(excerpt=f'Olha o que eu encontrei! Máquina X - {resumo} no Mercado Livre.'),
                      extracted=dict(titulos=[titulo,'Outro'],links=[url,'x'],precos=[preco,'R$5']))
             return {'result':dict(isError=erro,content=[dict(text=json.dumps(d))])}
+        capa = 'https://http2.mlstatic.com/D_NQ_NP_7-MLB8_102025-P.webp'
+        for cartao, esperada in [('D_Q_NP_2X_7-MLB8_102025-V-x','D_NQ_NP_2X_7-MLB8_102025-F'),('D_Q_NP_2X_9-MLB9_102025-V','')]:
+            r = pagina()
+            d = json.loads(r['result']['content'][0]['text'])
+            d['metadata'] = dict(openGraph=dict(image=capa))
+            d['extracted']['fotos'] = [f'https://http2.mlstatic.com/{cartao}.webp']
+            r['result']['content'][0]['text'] = json.dumps(d)
+            api.side_effect=[r]
+            self.assertEqual(ofertas.destaque_ml(alvo['link'],'MLB123456',config)['foto'],
+                             esperada and f'https://http2.mlstatic.com/{esperada}.webp')
         api.side_effect=[pagina()]
         self.assertEqual(precos.consultar(alvo,config),dict(centavos=102998,minimo=False))
         self.assertEqual(json.loads(api.call_args.args[1])['params']['arguments']['url'],alvo['link'])

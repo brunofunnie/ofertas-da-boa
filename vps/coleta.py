@@ -341,9 +341,19 @@ def detalhes(p, item):
             fotos = [a['secure_url'] for a in ml['pictures'] if FOTO.fullmatch(a.get('secure_url',''))][:5]
         except (URLError, TimeoutError):
             pass
+    fonte = pagina if 'Título da loja' in dados else p['Referência original']
+    link = p['Link de afiliado próprio']
+    if (not fotos and item['Loja'] == ofertas.ML and ofertas.codigo_ml(pagina)
+            and urlsplit(link).hostname == 'meli.la' and os.getenv('EVERYTHING_HELPER_MCP_TOKEN')):
+        try:
+            destaque = ofertas.destaque_ml(link,ofertas.codigo_ml(pagina),os.environ)
+            if destaque and FOTO.fullmatch(destaque['foto']):
+                fotos, fonte = [destaque['foto']], pagina
+        except Exception as exc:
+            print('Foto do anúncio indisponível:',type(exc).__name__,flush=True)
     if not fotos and (p['Item no catálogo'] or '').startswith('Barone #'):
         fotos = foto_catalogo(p['Item no catálogo'], publico(BARONE))
-    dados['Fonte das imagens'] = pagina if 'Título da loja' in dados else p['Referência original']
+    dados['Fonte das imagens'] = fonte
     dados['Fotos para conferir'] = fotos
     return dados
 
