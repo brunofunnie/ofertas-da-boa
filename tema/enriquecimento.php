@@ -35,6 +35,9 @@ function odb_complementar($id, $row, $dados, $link) {
         $term = term_exists($category,'category') ?: wp_insert_term($category,'category');
         if (!is_wp_error($term)) wp_set_post_categories($id, [(int)$term['term_id']]);
     }
+    if (!empty($dados['Página'])) {
+        update_post_meta($id, '_odb_origem_preco', ['link'=>$link, 'pagina'=>esc_url_raw($dados['Página'])]);
+    }
     update_post_meta($id, '_odb_revisao', wp_slash([
         'fonte'=>esc_url_raw($dados['Fonte das imagens'] ?? ''),
         'anuncio'=>esc_url_raw($dados['Página'] ?? ''),

@@ -1,0 +1,2 @@
+# Atualiza os preços da vitrine a cada 6 horas. Log: journalctl -t ofertas-precos
+17 */6 * * * root /usr/bin/flock -n /run/ofertas-precos.lock /bin/bash /opt/ofertas-vitrine/precos.sh 2>&1 | /usr/bin/logger -t ofertas-precos

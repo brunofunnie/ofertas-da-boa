@@ -103,3 +103,10 @@ window.odbImportarFoto = async (button, produto, indice, nonce) => {
         window.alert(error.message);
     }
 };
+
+wp.blocks.registerBlockType('ofertas/preco', {
+    apiVersion: 3, title: 'Preço da primeira oferta', category: 'theme', icon: 'tag',
+    usesContext: ['postId'],
+    edit: () => wp.element.createElement('div', wp.blockEditor.useBlockProps(), 'Preço e horário da consulta'),
+    save: () => null,
+});

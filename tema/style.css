@@ -110,3 +110,6 @@ summary::-webkit-details-marker {display:none}
 .card .wp-block-post-featured-image {position:relative}
 .demo {background:#fff4e8;color:#752213;border-radius:16px;padding:3px 10px;font-size:12px;font-weight:700}
 .card .demo {position:absolute;left:8px;top:8px}
+.odb-preco strong {display:block;color:var(--red);font-size:clamp(20px,2vw,30px);line-height:1.15;letter-spacing:-.03em}
+.card .odb-preco strong {font-size:clamp(18px,1.6vw,24px)}
+.odb-preco small,.odb-consulta {color:#735f58;font-size:13px;line-height:1.35}

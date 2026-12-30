@@ -68,3 +68,11 @@ Quando disponível, MELI_ACCESS_TOKEN permite consultar o item MLB. Sem a ficha 
 Para vídeo local autorizado, use em fry.lan `python3 vps/quadros.py video.mp4 pasta-nova`. Requer ffmpeg e ffprobe. Gera até cinco quadros representativos dos primeiros dois minutos e registra a origem. Revise os arquivos e use a biblioteca do WordPress. Esta ferramenta funciona separadamente do n8n.
 
 Testes do coletor com `python3 -B -m unittest discover -s vps`.
+
+## Preços
+
+O bloco Preço da primeira oferta mostra o valor em reais, loja e horário de Brasília. O painel de edição permite informar a URL original do anúncio da primeira oferta e um valor conferido manualmente. O link de afiliado continua sendo o destino da compra. A cotação vence em 24 horas. Em caso de falha temporária, o valor anterior permanece até vencer. Um anúncio confirmado como inativo pelo Mercado Livre perde o preço. Produtos de demonstração com busca genérica não recebem preços.
+
+No Mercado Livre, o coletor lê a página do link curto (meli.la) pelo everything-helper e usa apenas o produto em destaque. O código MLB precisa ser o da URL original cadastrada, o título precisa coincidir com o resumo da página e o preço precisa ser o mesmo no cartão e no resumo. Se algo divergir, nenhum valor é gravado. Com MELI_ACCESS_TOKEN, a consulta passa a usar a API oficial. Por esse caminho não há confirmação de anúncio pausado, então o preço some ao vencer. Shopee e AliExpress dependem das credenciais de afiliado.
+
+O arquivo vps/precos.sh lê os anúncios do WordPress, consulta pelo contêiner do coletor e grava o resultado. Fica em /opt/ofertas-vitrine com precos.py. O arquivo vps/precos.cron vai para /etc/cron.d/ofertas-precos e executa a rotina a cada 6 horas. Consulte o registro com `journalctl -t ofertas-precos`. O EVERYTHING_HELPER_MCP_URL e o EVERYTHING_HELPER_MCP_TOKEN têm origem no Infisical, em VPS → prod → /containers/ofertas-da-boa, com cópia em coleta.env. Ao trocar o token no Infisical, atualize também a cópia.
