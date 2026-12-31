@@ -35,9 +35,6 @@ function odb_complementar($id, $row, $dados, $link) {
         $term = term_exists($category,'category') ?: wp_insert_term($category,'category');
         if (!is_wp_error($term)) wp_set_post_categories($id, [(int)$term['term_id']]);
     }
-    if (!empty($dados['Página'])) {
-        update_post_meta($id, '_odb_origem_preco', ['link'=>$link, 'pagina'=>esc_url_raw($dados['Página'])]);
-    }
     update_post_meta($id, '_odb_revisao', wp_slash([
         'fonte'=>esc_url_raw($dados['Fonte das imagens'] ?? ''),
         'anuncio'=>esc_url_raw($dados['Página'] ?? ''),
@@ -48,25 +45,19 @@ function odb_complementar($id, $row, $dados, $link) {
         'message'=>'Rascunho enriquecido. Confira as fontes e a mídia no editor antes de publicar.'];
 }
 
-add_action('wp_head', function () {
-    if (is_single() && get_the_excerpt()) {
-        echo '<meta name="description" content="'.esc_attr(wp_strip_all_tags(get_the_excerpt())).'">';
-    }
-});
-
 function odb_foto_valida($url) {
     return is_string($url) && preg_match('~^https://(?:http2\.mlstatic\.com|down-br\.img\.susercontent\.com)/[a-zA-Z0-9_@./-]+\.(?:webp|jpg|png|jpeg)$~D', $url);
 }
 
 add_action('add_meta_boxes_post', function ($post) {
-    if ($post->post_status !== 'draft' || !get_post_meta($post->ID,'_odb_revisao',true)) return;
+    if (!in_array($post->post_status,['draft','publish'],true) || !get_post_meta($post->ID,'_odb_revisao',true)) return;
     add_meta_box('odb-revisao','Curadoria • fontes e imagens',function ($post) {
         $dados = get_post_meta($post->ID,'_odb_revisao',true);
         echo '<p>'.nl2br(esc_html($dados['verificar'])).'</p>';
         foreach (['anuncio'=>'Anúncio selecionado','fonte'=>'Fonte das imagens'] as $key=>$label) {
             echo '<a target="_blank" rel="noreferrer" href="'.esc_url($dados[$key]).'">'.$label.'</a> &nbsp; ';
         }
-        echo '<p>Confira a variante e a autorização de uso. A primeira imagem importada vira capa se o produto não tiver uma. As demais entram na galeria do produto. Salve suas alterações antes de importar.</p>';
+        echo '<p>Confira a variante e a autorização de uso. A primeira imagem importada vira capa se o produto não tiver uma. As demais entram em Mais fotos, no carrossel do cartão. Salve suas alterações antes de importar.</p>';
         foreach ($dados['fotos'] as $i=>$url) {
             if (!odb_foto_valida($url)) continue;
             echo '<a href="'.esc_url($url).'" target="_blank" rel="noreferrer">Ver foto '.(1+$i).'</a> ';
@@ -82,7 +73,7 @@ add_action('wp_ajax_odb_foto', function () {
     $id = absint($_POST['produto'] ?? 0);
     check_ajax_referer('odb-foto-'.$id);
     if (!current_user_can('upload_files') || !current_user_can('edit_post',$id)
-        || get_post_status($id) !== 'draft') wp_send_json_error('Acesso negado.',403);
+        || !in_array(get_post_status($id),['draft','publish'],true)) wp_send_json_error('Acesso negado.',403);
     $url = get_post_meta($id,'_odb_revisao',true)['fotos'][absint($_POST['indice'])] ?? '';
     if (!odb_foto_valida($url)) wp_send_json_error('Imagem inválida.');
     $key = '_odb_foto_'.md5($url);
@@ -108,25 +99,12 @@ add_action('wp_ajax_odb_foto', function () {
         update_post_meta($media,'_source_url',$url);
         update_post_meta($id,$key,$media);
     }
-    if (get_post_status($id) !== 'draft') wp_send_json_error('O produto saiu de rascunho.');
     if (!has_post_thumbnail($id)) {
         set_post_thumbnail($id,$media);
     } elseif ((int)get_post_thumbnail_id($id) !== (int)$media) {
-        $content = get_post_field('post_content',$id,'raw');
-        if (!str_contains($content, 'wp-image-'.$media.'"')) {
-            $image = wp_get_attachment_image_src($media,'large');
-            if (!$image) wp_send_json_error('Confira a foto na biblioteca.');
-            $block = sprintf('<!-- wp:image {"id":%d,"sizeSlug":"large","linkDestination":"none"} --><figure class="wp-block-image size-large"><img src="%s" alt="%s" class="wp-image-%d"/></figure><!-- /wp:image -->',
-                $media,esc_url($image[0]),esc_attr(get_the_title($id)),$media);
-            $end = '</figure><!-- /wp:gallery -->';
-            $marker = '<!-- wp:gallery {"linkTo":"none","className":"odb-fotos"} -->';
-            if (str_contains($content,$marker) && str_ends_with($content,$end)) {
-                $content = substr($content,0,-strlen($end))."\n\n".$block.$end;
-            } else {
-                $content .= "\n\n".$marker.'<figure class="wp-block-gallery has-nested-images columns-default is-cropped odb-fotos">'.$block.$end;
-            }
-            $saved = wp_update_post(wp_slash(['ID'=>$id,'post_content'=>$content]),true);
-            if (is_wp_error($saved)) wp_send_json_error($saved->get_error_message());
+        $fotos = (array) get_post_meta($id,'_vitrine_fotos',true);
+        if (!in_array((int)$media,array_map('intval',$fotos),true)) {
+            update_post_meta($id,'_vitrine_fotos',array_merge(array_filter($fotos),[(int)$media]));
         }
     }
     wp_send_json_success($media);

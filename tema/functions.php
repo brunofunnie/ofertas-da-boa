@@ -51,48 +51,6 @@ add_action('init', function () {
                 return current_user_can('edit_post', $id);
             },
         ]);
-        register_block_type('ofertas/'.$key, [
-            'api_version' => 3,
-            'uses_context' => ['postId', 'postType'],
-            'supports' => [
-                'html' => false,
-                'color' => ['text' => true, 'background' => true],
-                'spacing' => ['margin' => true, 'padding' => true],
-            ],
-            'render_callback' => static function ($attrs, $content, $block) use ($key) {
-                $id = $block->context['postId'] ?? get_the_ID();
-                if (!$id) return '';
-                $html = '';
-                if ($key === 'caracteristicas') {
-                    $specs = trim(get_post_meta($id, '_caracteristicas', true));
-                    if (!$specs) return '';
-                    $html = '<h2>Características</h2>';
-                    foreach (explode("\n", $specs) as $line) {
-                        $html .= '<div class="spec">'.esc_html($line).'</div>';
-                    }
-                } else {
-                    foreach (vitrine_links($id, $key) as [$name, $link]) {
-                        if (!preg_match('~^https?://~i', $link)) continue;
-                        $url = esc_url($link, ['http', 'https']);
-                        if (!$url || !trim($name)) continue;
-                        if ($key === 'ofertas') {
-                            $html .= '<a class="partner wp-element-button" target="_blank" rel="sponsored noopener" href="'.$url.'">Ver oferta · '.esc_html($name).' ↗</a>';
-                        } else {
-                            if ($url === 'https://www.instagram.com/eusoubarone/') {
-                                $html .= '<p>Fonte: <a target="_blank" rel="noopener" href="'.$url.'">'.esc_html($name).' ↗</a></p>';
-                                continue;
-                            }
-                            $html .= '<h2>Vídeo de '.esc_html($name).'</h2>';
-                            $html .= $GLOBALS['wp_embed']->shortcode(['discover' => false], esc_url_raw($link, ['http','https']));
-                            $html .= '<p><a target="_blank" rel="noopener" href="'.$url.'">Ver na origem · '.esc_html($name).' ↗</a></p>';
-                        }
-                    }
-                    if (!$html) return '';
-                    if ($key === 'ofertas') $html .= '<small>Confira preço, frete e disponibilidade na loja parceira.</small>';
-                }
-                return '<div '.get_block_wrapper_attributes().'>'.$html.'</div>';
-            },
-        ]);
     }
 });
 
@@ -105,4 +63,4 @@ add_action('enqueue_block_editor_assets', function () {
 
 require_once __DIR__.'/curadoria.php';
 require_once __DIR__.'/catalogo.php';
-require_once __DIR__.'/precos.php';
+require_once __DIR__.'/cartao.php';

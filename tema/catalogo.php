@@ -85,7 +85,7 @@ function odb_filtros() {
 
 function odb_ajuda() {
     return '<details><summary>Lojas parceiras</summary><div>As ofertas indicam a loja de destino. Os exemplos do catálogo abrem uma busca no Mercado Livre.</div></details>
-    <details><summary>Como escolher</summary><div>Abra um produto, compare as características e confira o preço, o frete e a disponibilidade na loja antes de comprar.</div></details>';
+    <details><summary>Como escolher</summary><div>Clique no produto para abrir a oferta. Confira o preço, o frete e a disponibilidade na loja antes de comprar.</div></details>';
 }
 
 add_action('init', function () {
@@ -95,12 +95,6 @@ add_action('init', function () {
         ]);
     }
 });
-
-add_filter('render_block_core/post-featured-image', function ($html, $attrs, $block) {
-    $id = $block->context['postId'] ?? get_the_ID();
-    if ((vitrine_links($id, 'ofertas')[0][0] ?? '') !== 'Mercado Livre (busca de exemplo)') return $html;
-    return str_replace('</figure>', '<span class="demo">Exemplo</span></figure>', $html);
-}, 10, 3);
 
 add_action('wp_head', function () {
     if (!has_site_icon()) {
