@@ -14,7 +14,8 @@ function odb_botao_remover($id) {
 
 add_action('wp_enqueue_scripts', static function () {
     if (!current_user_can('delete_published_posts')) return;
-    wp_enqueue_script('remover', get_theme_file_uri('remover.js'), [], filemtime(__DIR__.'/remover.js'), true);
+    wp_enqueue_script('confirmar', get_theme_file_uri('confirmar.js'), [], filemtime(__DIR__.'/confirmar.js'), true);
+    wp_enqueue_script('remover', get_theme_file_uri('remover.js'), ['confirmar'], filemtime(__DIR__.'/remover.js'), true);
     wp_localize_script('remover', 'odbRemover', [
         'url' => admin_url('admin-ajax.php'), 'nonce' => wp_create_nonce('odb-remover'),
     ]);
@@ -32,18 +33,4 @@ add_action('wp_ajax_odb_remover', static function () {
         $ok = get_post_status($id) === 'trash' || wp_trash_post($id);
     }
     $ok ? wp_send_json_success(get_post_status($id)) : wp_send_json_error('Não foi possível concluir.');
-});
-
-// O coletor consulta esta lista pela rede interna e atualiza o Baserow.
-add_action('rest_api_init', static function () {
-    register_rest_route('ofertas/v1', '/situacao', [
-        'methods' => 'GET', 'permission_callback' => '__return_true',
-        'callback' => static function () {
-            global $wpdb;
-            $linhas = $wpdb->get_results("SELECT m.meta_value AS linha, p.post_status AS situacao
-                FROM {$wpdb->postmeta} m JOIN {$wpdb->posts} p ON p.ID = m.post_id
-                WHERE m.meta_key = '_odb_linha' AND p.post_type = 'post'");
-            return (object) array_column($linhas, 'situacao', 'linha');
-        },
-    ]);
 });

@@ -8,6 +8,7 @@ x-wordpress: &wordpress
   volumes:
     - wordpress:/var/www/html
     - ./tema:/var/www/html/wp-content/themes/ofertas:ro
+    - ./plugin/ofertas-curadoria:/var/www/html/wp-content/plugins/ofertas-curadoria:ro
 services:
   mysql:
     image: mysql:8.4

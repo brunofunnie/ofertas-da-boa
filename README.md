@@ -1,12 +1,12 @@
 # Ofertas da Boa
 
-Vitrine WordPress com MySQL 8.4. O Docker Compose mantém dois volumes, um para os arquivos do WordPress e outro para o banco. O tema em `tema/` é montado diretamente no serviço.
+Vitrine WordPress com MySQL 8.4. O Docker Compose mantém dois volumes, um para os arquivos do WordPress e outro para o banco. O tema em `tema/` e o plugin em `plugin/` são montados diretamente no serviço.
 
 ## Instalação local
 
 1. Crie um arquivo `.env` com `MYSQL_PASSWORD` aleatório. O endereço padrão é 127.0.0.1. Para a rede local, defina também `LAN_IP` com o IPv4 da máquina.
 2. Execute `docker compose up -d` e conclua a instalação em `http://IP:8321/` pelo endereço que será usado para acessar o site. Selecione Português do Brasil.
-3. Em Aparência → Temas, ative Ofertas da Boa. Remova o post padrão do WordPress.
+3. Em Aparência → Temas, ative Ofertas da Boa. Em Plugins, ative Ofertas da Boa • Links pendentes. Remova o post padrão do WordPress.
 4. Para importar os oito exemplos com fotos do Unsplash e links de busca, execute `docker compose run --rm -T cli wp eval-file - < exemplos.php`.
 
 ## Catálogo
@@ -27,57 +27,42 @@ O domínio ofertasdaboa.com.br e o www usam o destino HTTP ofertas-vitrine-gatew
 
 Os exemplos são identificados pelo nome de loja “Mercado Livre (busca de exemplo)” e levam a buscas sem comissão. Antes do lançamento comercial, substitua os exemplos por produtos revisados e reveja a visibilidade nos mecanismos de pesquisa em Configurações → Leitura.
 
-## Curadoria na VPS
+A stack ofertas-vitrine pertence ao Dockhand do ambiente bart. O manifesto no volume do Dockhand é o `vps/compose.yaml` com os caminhos absolutos de /opt/ofertas-vitrine, onde ficam o tema, o plugin, o coletor e gateway.conf.
 
-Na tabela Produtos do Baserow, preencha Produto, Loja e Link de afiliado próprio (HTTPS). Se houver uma referência, preencha também Criador e Referência original. A descrição inicial, as características e a categoria seguem para o WordPress. O operador confere a titularidade do link antes de marcar Aprovado.
+## Links pendentes
 
-O fluxo Curadoria → Rascunhos no n8n consulta até 20 linhas aprovadas por minuto. O WordPress identifica cada linha pelo ID do Baserow. O status passa para Rascunho criado com um link de edição, ou Revisar com o motivo da validação. A publicação é manual pelo Gutenberg. Reaprovar atualiza os dados comerciais, título, características, referência e categoria do mesmo rascunho, preservando o conteúdo do editor. Produtos publicados ficam protegidos contra alterações pelo fluxo.
+O plugin `plugin/ofertas-curadoria/` adiciona Produtos → Links pendentes ao painel. A tela usa a mesma tabela de Todos os produtos, com uma aba para cada situação. Os ícones mostram o nome da ação ao passar o mouse. Publicar, trocar link, marcar como pausado e mover para a lixeira pedem confirmação, também em Todos os produtos e no botão Remover do site. Um produto pendente é um rascunho do WordPress com o anúncio da loja e ainda sem o seu link.
 
-A stack ofertas-vitrine é gerenciada pela API do Dockhand no ambiente bart. O manifesto no painel usa os arquivos de /opt/ofertas-vitrine para os volumes de configuração e tema. O arquivo vps/curadoria.json guarda a definição do fluxo com referências a credenciais do n8n e IDs da instalação. As chaves ficam no n8n. A opção odb_import_user do WordPress identifica a conta de integração.
+1. Cada lista mostra 25 produtos por página, o limite aceito pelo gerador do Mercado Livre. Use Copiar endereços para copiar os da página aberta.
+2. Gere os links na sua conta. Para o Mercado Livre, use o [gerador oficial](https://www.mercadolivre.com.br/afiliados/linkbuilder#hub) com a etiqueta ofertasdaboa.
+3. Cole no primeiro campo da lista. Cada link vai para uma linha. Use Conferir links.
+4. O coletor abre cada link e confere se ele leva ao anúncio daquela linha. No Mercado Livre, confere também a etiqueta e traz a foto principal. Nas outras lojas, a foto precisa ser adicionada, e a titularidade do link precisa ser conferida por você.
+5. Os aceitos aparecem em Prontos para publicar. Só produtos com foto podem ser publicados.
 
-## Coleta e análise
+O aviso “Este produto não cumpre com os requisitos do Programa”, colado no lugar do link, ou o botão Anúncio pausado descartam aquele anúncio. Se houver outra loja para o mesmo produto, ela assume o lugar. Sem alternativa, o produto vai para Sem anúncio disponível, onde é possível informar outro endereço. Excluir manda para a lixeira, e o mesmo item do catálogo não volta a ser coletado.
 
-O fluxo Coleta e análise com Gemini chama o serviço privado a cada minuto. A tabela Fontes aceita o catálogo do Eu Sou Barone e canais do YouTube por ID, @ ou endereço de canal. Marque Ativa para verificar a fonte a cada 30 minutos. Os filtros opcionais são palavras separadas por vírgulas. Para cada item do Barone, o coletor segue o redirecionador `/go/` até o anúncio exato, descarta o link de afiliado do criador e grava a oferta já selecionada, com origem Anúncio exato. O produto entra em Revisar. Quando o destino não indica um anúncio, o campo Resultado avisa. São até cinco itens por leitura. A primeira leitura considera os cinco primeiros itens numerados do Barone ou o vídeo mais recente compatível do feed do YouTube. O serviço guarda a posição da última leitura.
+## Coletor
 
-Para um vídeo avulso, cole o link em Referência original na tabela Produtos e use Coletado. Instagram, Facebook e TikTok dependem dos metadados públicos. Complete Legenda ou transcrição e Criador quando necessário. Vídeos públicos do YouTube têm análise limitada aos primeiros 120 segundos. O processamento envia ao Gemini o material da referência e o texto fornecido. As credenciais ficam na VPS em /opt/ofertas-vitrine/coleta.env, com GEMINI_API_KEY, BASEROW_TOKEN e COLETA_TOKEN. O fluxo usa a credencial Coleta privada no n8n.
+O serviço `coleta` executa `vps/coleta.py`. A cada dez segundos ele pergunta ao WordPress, pela rede interna, se há links para conferir. A cada 30 minutos lê o catálogo do Barone e cria até cinco pendentes. O redirecionador `/go/` só identifica o anúncio, e o link de afiliado do criador é descartado. O coletor não publica nada.
 
-A IA preenche campos editoriais vazios e registra evidências e dúvidas. Cada execução analisa até três itens. Analisado e Revisar exigem conferência humana. Para reprocessar, volte a Coletado. Quando a única evidência é o título de catálogo, a análise sugere o que verificar. O link comercial precisa ser obtido na conta de afiliado do Ofertas da Boa.
+As credenciais ficam em /opt/ofertas-vitrine/coleta.env: COLETA_TOKEN, EVERYTHING_HELPER_MCP_URL e EVERYTHING_HELPER_MCP_TOKEN. O WordPress guarda só o SHA-256 do COLETA_TOKEN, na opção odb_coleta_hash. A leitura de anúncios do Mercado Livre usa o everything-helper. A função `converter` em `vps/ofertas.py` está preparada para gerar links da Shopee e do AliExpress, mas só será ligada quando houver credenciais oficiais.
 
-## Pesquisa de ofertas
+Testes do coletor com `python3 -B -m unittest discover -s vps`.
 
-Na visualização Pesquisa e comparação da tabela Produtos, consulte as buscas das três lojas e o resumo dos candidatos. O fluxo de coleta pesquisa um produto por execução, com intervalo de um dia por produto. Marque Pesquisar novamente para antecipar a busca. Produtos com anúncio exato, aprovados, arquivados e encaminhados ao WordPress ficam fora da pesquisa.
+## API do Mercado Livre (aguardando aprovação)
 
-Na tabela Ofertas, confira o anúncio, a variação, o preço e a origem. Preços de índice são referências históricas. Frete, cupons, impostos e disponibilidade devem ser conferidos na loja. Em caso de dúvida, use a busca manual. Selecione apenas uma oferta. Com as credenciais ativas, a Shopee e o AliExpress podem gerar um link para o anúncio selecionado se o campo estiver vazio. Para o Mercado Livre, cole o link gerado na sua conta. O n8n transfere loja e link para a curadoria e preserva a aprovação manual. Para trocar, desmarque a oferta anterior e limpe o link na curadoria antes de selecionar a nova.
+A aplicação Ofertas da Boa Vitrine está em revisão no DevCenter. O serviço `mercadolivre` atende os dois endereços cadastrados e fica desligado até a aprovação:
 
-O coletor usa o arquivo privado coleta.env da VPS. A Shopee Afiliados requer SHOPEE_APP_ID e SHOPEE_APP_SECRET. AliExpress Portals requer ALIEXPRESS_APP_KEY, ALIEXPRESS_APP_SECRET e ALIEXPRESS_TRACKING_ID. O token opcional MELI_ACCESS_TOKEN habilita a consulta ao catálogo do Mercado Livre. Para essa loja, gere o link pelo Gerador de links do programa de afiliados. Depois de alterar as credenciais, reinicie o serviço coleta pelo Dockhand e solicite nova pesquisa.
+- `https://ofertasdaboa.com.br/webhook/mercadolivre/callback` recebe a autorização OAuth. Só aceita um pedido iniciado pelo comando `conectar`, com state e PKCE, válido por dez minutos e uma vez.
+- `https://ofertasdaboa.com.br/webhook/mercadolivre/notificacoes` recebe o POST dos tópicos items, items_prices e public_offers, registra no log e responde 200. A notificação não é assinada e não altera nada no site. O alcance em anúncios de terceiros não foi confirmado.
 
-Sem credenciais, a busca usa referências públicas indexadas para Mercado Livre e Shopee e os anúncios em BRL da página pública do AliExpress. Os resultados podem ser incompletos. O campo de afiliado fica reservado para links retornados pela conta do programa ou informados pelo operador.
-
-## Links do Mercado Livre, um por linha
-
-Na tabela Ofertas, abra a visão “1 · Colar links do Mercado Livre”. Ela mostra só anúncios escolhidos e ainda sem link.
-
-1. Selecione as células de Página da loja e copie.
-2. Cole no [gerador oficial](https://www.mercadolivre.com.br/afiliados/linkbuilder#hub), com a etiqueta ofertasdaboa. Ele aceitou 25 endereços por vez.
-3. Use Copiar todos, selecione a primeira célula de Colar link do gerador e cole. O Baserow distribui um link por linha.
-
-A cada minuto, o coletor abre cada link e confere se ele leva ao anúncio daquela linha, com a etiqueta ofertasdaboa. O link aceito vai para Link de afiliado próprio e a linha sai da visão. Se houver problema, o texto continua no campo e Resultado explica o motivo. Corrija só aquela linha. Escreva PAUSADO para anúncio pausado ou mantenha o aviso “Este produto não cumpre com os requisitos do Programa”. Esses casos vão para “2 · Pausados ou recusados”. Para tentar de novo, desmarque Anúncio pausado e marque Selecionar.
-
-A tabela Lotes antigos (histórico) não é mais usada.
+Depois da aprovação, preencha ML_APP_ID, ML_SECRET e ML_ATIVO=sim em /opt/ofertas-vitrine/mercadolivre.env. Então execute `docker exec ofertas-vitrine-mercadolivre-1 python -B /app/mercadolivre.py conectar` e abra o endereço mostrado com a conta principal do Mercado Livre. O token fica em /opt/ofertas-vitrine/mercadolivre-dados e é renovado quando usado. Para ver se a API libera as fotos de um anúncio, use `testar MLB123` no lugar de `conectar`. A coleta da galeria ainda não existe.
 
 ## Remover um produto
 
-Entre em https://vitrine.ofertasdaboa.com.br com uma conta que possa excluir produtos. Cada cartão mostra o botão Remover, que envia o produto para a lixeira do WordPress e oferece Desfazer. O domínio público descarta cookies e nunca mostra o botão. Em até um minuto, o coletor consulta `/situacao` pela rede interna e muda a linha do Baserow para Arquivado. Restaurar pela lixeira também devolve a situação no Baserow. Arquivar no Baserow não retira o produto do site.
+Entre em https://vitrine.ofertasdaboa.com.br com uma conta que possa excluir produtos. Cada cartão mostra o botão Remover, que envia o produto para a lixeira do WordPress na hora e oferece Desfazer. O domínio público descarta cookies e nunca mostra o botão.
 
-## Enriquecimento de rascunhos
-
-A coleta processa até um rascunho por ciclo com status “Rascunho criado”, ID WordPress e uma única oferta selecionada e ativa. Loja e link próprio precisam coincidir. O coletor grava a ficha e a marca Curadoria v1 em Evidências. A linha volta temporariamente a Aprovado para passar pelo fluxo de importação do n8n. Anúncios exatos dispensam os textos da IA: só a foto conferida é enviada e vira a capa do rascunho. Depois da publicação, o status passa a Publicado. O WordPress exige o mesmo rascunho, vínculo, título e link. Preenche apenas campos editoriais vazios. O fluxo não publica. Confira o campo Resultado no Baserow e revise os dados sugeridos pela IA.
-
-Quando disponível, MELI_ACCESS_TOKEN permite consultar o item MLB. Sem a ficha da loja, a análise usa os títulos aprovados e do anúncio. Para links meli.la, o coletor usa a foto principal do anúncio selecionado, lida pelo everything-helper. O código MLB (do anúncio ou da página de catálogo) precisa ser o da oferta, e o título e o preço precisam coincidir com o resumo da página. O EVERYTHING_HELPER_MCP_URL e o EVERYTHING_HELPER_MCP_TOKEN têm origem no Infisical, em VPS → prod → /containers/ofertas-da-boa, com cópia em coleta.env. A galeria do anúncio exige login e não é coletada. Na falta dessa foto, usa a do catálogo do Barone próxima ao número do item, que pode ser de outro produto. Em Produtos → Editar, abra “Curadoria • fontes e imagens”. Confira a variante e a permissão de uso antes de importar. Uma conta com permissão de upload pode converter em WebP, preencher a capa e incluir as demais em Mais fotos. Os arquivos da biblioteca podem ter URL pública mesmo com o produto em rascunho.
-
-Para vídeo local autorizado, use em fry.lan `python3 vps/quadros.py video.mp4 pasta-nova`. Requer ffmpeg e ffprobe. Gera até cinco quadros representativos dos primeiros dois minutos e registra a origem. Revise os arquivos e use a biblioteca do WordPress. Esta ferramenta funciona separadamente do n8n.
-
-Testes do coletor com `python3 -B -m unittest discover -s vps`.
+Para vídeo local autorizado, `python3 vps/quadros.py video.mp4 pasta-nova` gera até cinco quadros dos primeiros dois minutos. Requer ffmpeg e ffprobe.
 
 ## Fotos no cartão
 

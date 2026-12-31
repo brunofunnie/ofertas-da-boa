@@ -61,7 +61,6 @@ add_action('enqueue_block_editor_assets', function () {
     ], filemtime(__DIR__.'/editor.js'), true);
 });
 
-require_once __DIR__.'/curadoria.php';
 require_once __DIR__.'/catalogo.php';
 require_once __DIR__.'/remover.php';
 require_once __DIR__.'/cartao.php';

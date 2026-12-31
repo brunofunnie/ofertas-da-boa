@@ -16,6 +16,7 @@ x-wordpress: &wordpress
   volumes:
     - wordpress:/var/www/html
     - ${THEME_DIR:-../tema}:/var/www/html/wp-content/themes/ofertas:ro
+    - ${PLUGIN_DIR:-../plugin/ofertas-curadoria}:/var/www/html/wp-content/plugins/ofertas-curadoria:ro
   networks: [site]
 services:
   gateway:
@@ -28,8 +29,7 @@ services:
       shared:
         aliases: [ofertas-vitrine-gateway]
       site:
-      automacao:
-      curadoria:
+      webhook:
       marketing:
   mysql:
     <<: *service
@@ -70,44 +70,21 @@ services:
       - ./coleta.py:/app/coleta.py:ro
       - ./ofertas.py:/app/ofertas.py:ro
       - /opt/ofertas-vitrine/coleta.env:/run/secrets/coleta:ro
-    networks: [automacao]
-  integracao:
+    networks: [site]
+  mercadolivre:
     <<: *service
-    image: nginx:alpine
-    mem_limit: 48m
+    image: python:3.13-alpine
+    user: "65532:65532"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 64m
+    command: python -B /app/mercadolivre.py
     volumes:
-      - ./integracao.conf:/etc/nginx/conf.d/default.conf:ro
-    networks: [automacao, site, curadoria]
-  n8n:
-    <<: *service
-    image: docker.n8n.io/n8nio/n8n:latest
-    mem_limit: 896m
-    environment:
-      N8N_HOST: automacao.ofertasdaboa.com.br
-      N8N_PROTOCOL: https
-      N8N_EDITOR_BASE_URL: https://automacao.ofertasdaboa.com.br
-      N8N_WEBHOOK_URL: https://automacao.ofertasdaboa.com.br/
-      N8N_PROXY_HOPS: "1"
-      N8N_ENCRYPTION_KEY: ${N8N_ENCRYPTION_KEY:?}
-      GENERIC_TIMEZONE: America/Sao_Paulo
-      TZ: America/Sao_Paulo
-      N8N_DIAGNOSTICS_ENABLED: "false"
-      EXECUTIONS_DATA_MAX_AGE: "168"
-    volumes: [n8n:/home/node/.n8n]
-    networks: [automacao]
-  baserow:
-    <<: *service
-    image: baserow/baserow:latest
-    mem_limit: 2400m
-    cpus: 1.5
-    environment:
-      BASEROW_PUBLIC_URL: https://curadoria.ofertasdaboa.com.br
-      BASEROW_CADDY_ADDRESSES: ":80"
-      BASEROW_AMOUNT_OF_GUNICORN_WORKERS: "1"
-      BASEROW_AMOUNT_OF_WORKERS: "1"
-      BASEROW_AMOUNT_OF_FRONTEND_WORKERS: "1"
-    volumes: [baserow:/baserow/data]
-    networks: [curadoria]
+      - ./mercadolivre.py:/app/mercadolivre.py:ro
+      - /opt/ofertas-vitrine/mercadolivre.env:/run/secrets/mercadolivre:ro
+      - /opt/ofertas-vitrine/mercadolivre-dados:/dados
+    networks: [webhook]
   postiz:
     <<: *service
     image: ghcr.io/gitroomhq/postiz-app:latest
@@ -180,14 +157,11 @@ networks:
     external: true
     name: bart-network
   site:
-  automacao:
-  curadoria:
+  webhook:
   marketing:
 volumes:
   mysql:
   wordpress:
-  n8n:
-  baserow:
   postgres:
   redis:
   temporal:

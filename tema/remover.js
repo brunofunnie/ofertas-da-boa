@@ -10,6 +10,10 @@ document.addEventListener('click', async event => {
     if (!botao) return;
     const desfazer = botao.classList.contains('desfazer');
     const cartao = desfazer ? botao.closest('.removido').previousElementSibling : botao.closest('.card');
+    if (!desfazer && !await odbConfirmar({
+        titulo:`Remover “${cartao.querySelector('h3').textContent}” do site?`,
+        texto:'O produto vai para a lixeira do WordPress. Dá para restaurar depois.', botao:'Remover', perigo:true,
+    })) return botao.focus();
     botao.disabled = true;
     try {
         await odbMudar(botao.dataset.id, desfazer ? 'desfazer' : 'remover');

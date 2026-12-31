@@ -54,55 +54,64 @@ class Ofertas(unittest.TestCase):
         ler.return_value = dict(statusCode=200,finalUrl=base+'gz/account-verification?go='
             'https%3A%2F%2Fwww.mercadolivre.com.br%2Fup%2FMLBU9%3Fpdp_filters%3Ditem_id%253AMLB77%26matt_tool%3D1&tid=x')
         achado = ofertas.anuncio_exato(self.link,{})
-        self.assertEqual(achado['Página da loja'],base+'up/MLBU9#wid=MLB77')
+        self.assertEqual(achado,base+'up/MLBU9#wid=MLB77')
         self.assertIsNone(ofertas.destaque_ml(self.link,self.pagina,{}))
         ler.return_value = dict(statusCode=200,finalUrl=base+'gz/account-verification?go=https://example.com/MLB-1')
-        self.assertIsNone(ofertas.anuncio_exato(self.link,{}))
+        self.assertFalse(ofertas.anuncio_exato(self.link,{}))
         ler.return_value = dict(statusCode=200,finalUrl=base+'social/x/lists',content={},extracted=dict(
             titulos=['Blusa'],links=['https://produto.mercadolivre.com.br/MLB-4-blusa'],precos=['R$5']))
-        self.assertIsNone(ofertas.anuncio_exato(self.link,{}))
+        self.assertFalse(ofertas.anuncio_exato(self.link,{}))
         with patch('ofertas.redirecionamento',return_value='https://shopee.com.br/Kit-X-i.1.2?utm=outro'):
-            self.assertEqual(ofertas.anuncio_exato('https://s.shopee.com.br/a',{})['Página da loja'],
-                             'https://shopee.com.br/Kit-X-i.1.2')
-        self.assertIsNone(ofertas.anuncio_exato('https://example.com/a',{}))
+            self.assertEqual(ofertas.anuncio_exato('https://s.shopee.com.br/a',{}),
+                             'https://shopee.com.br/product/1/2')
+        self.assertFalse(ofertas.anuncio_exato('https://example.com/a',{}))
         for link, esperado in [('https://shopee.com.br/opaanlp/11/22?utm_source=outro','https://shopee.com.br/product/11/22'),
                                (base+'x/p/MLB5?matt_tool=1#a=b&wid=MLB6',base+'x/p/MLB5#wid=MLB6')]:
-            self.assertEqual(ofertas.anuncio_exato(link,{})['Página da loja'],esperado)
+            self.assertEqual(ofertas.anuncio_exato(link,{}),esperado)
 
     def test_mesmo_catalogo(self):
         a, b = ('https://www.mercadolivre.com.br/x/p/MLB1#wid=MLB'+n for n in '23')
         self.assertEqual(ofertas.codigos_ml(a) & ofertas.codigos_ml(b),{'/p/MLB1'})
 
-    def test_link_por_linha(self):
-        def oferta(i, colado, **extra):
-            return {'id':i,'Loja':ofertas.ML,'Página da loja':f'https://produto.mercadolivre.com.br/MLB-{i}-x','Resultado':'',
-                    'Link de afiliado próprio':'','Selecionar':True,'Anúncio pausado':False,ofertas.COLAR:colado,**extra}
-        aviso = '⚠️ Este produto não cumpre com os requisitos do Programa.'
-        linhas = {o['id']:o for o in [oferta(1,'https://meli.la/a'),oferta(2,aviso),oferta(3,'pausado'),
-            oferta(4,'https://meli.la/troca'),oferta(5,'https://meli.la/a'),oferta(6,'https://example.com/x'),
-            oferta(7,''),oferta(8,'https://meli.la/fora'),oferta(9,'https://meli.la/etiqueta'),
-            oferta(10,'https://s.shopee.com.br/z',Loja=ofertas.SHOPEE)]}
-        def tabela(t, row, data=None):
-            if data is not None:
-                linhas[row] = {**linhas[row],**data}
-            return linhas[row]
-        def destaque(link, pagina, config):
-            if link.endswith('fora'):
-                raise RuntimeError
-            return None if link.endswith('troca') else {'etiqueta':'outra' if link.endswith('etiqueta') else 'ofertasdaboa'}
-        with patch('ofertas.destaque_ml',side_effect=destaque) as aberto:
-            self.assertEqual(ofertas.importar_links(lambda t: list(linhas.values()),tabela,{}),2)
-            self.assertEqual((linhas[1]['Link de afiliado próprio'],linhas[1][ofertas.COLAR]),('https://meli.la/a',''))
-            self.assertEqual((linhas[2]['Resultado'],linhas[2]['Selecionar'],linhas[2]['Anúncio pausado']),(ofertas.FORA,False,True))
-            self.assertEqual(linhas[3]['Resultado'],'Anúncio pausado no Mercado Livre.')
-            for i, motivo in {4:'não abre o anúncio',5:'já está em outra',6:'meli.la',9:'etiqueta'}.items():
-                self.assertIn(motivo,linhas[i]['Resultado'])
-                self.assertFalse(linhas[i]['Link de afiliado próprio'])
-            self.assertEqual((linhas[8]['Resultado'],linhas[8][ofertas.COLAR]),('','https://meli.la/fora'))
-            self.assertEqual(linhas[10]['Link de afiliado próprio'],'https://s.shopee.com.br/z')
-            aberto.reset_mock()
-            ofertas.importar_links(lambda t: list(linhas.values()),tabela,{})
-            self.assertEqual([c.args[0] for c in aberto.call_args_list],['https://meli.la/fora'])
+    def test_conferir_link(self):
+        def conferir(loja, pagina, link='https://meli.la/a'):
+            return ofertas.conferir_link(loja,pagina,link,{})
+        with patch('ofertas.destaque_ml') as destaque:
+            destaque.return_value = {'etiqueta':'ofertasdaboa','foto':'f'}
+            self.assertEqual(conferir(ofertas.ML,self.pagina),('','f'))
+            destaque.return_value = {'etiqueta':'outra','foto':'f'}
+            self.assertIn('etiqueta',conferir(ofertas.ML,self.pagina)[0])
+            destaque.return_value = None
+            self.assertIn('não abre',conferir(ofertas.ML,self.pagina)[0])
+        curto, pagina = 'https://s.shopee.com.br/z', 'https://shopee.com.br/product/1/2'
+        for destino, motivo in [('https://shopee.com.br/Kit-X-i.1.2?utm=a',''),('https://shopee.com.br/x-i.1.3','não abre'),
+                                ('https://example.com/','não abre')]:
+            with patch('ofertas.redirecionamento',return_value=destino):
+                resultado = conferir(ofertas.SHOPEE,pagina,curto)[0]
+                self.assertIn(motivo,resultado) if motivo else self.assertEqual(resultado,'')
+        self.assertIn('sua conta',conferir(ofertas.SHOPEE,pagina,pagina)[0])
+        self.assertIn('sua conta',conferir(ofertas.SHOPEE,pagina,'https://example.com/x')[0])
+
+    def test_falha_temporaria(self):
+        import coleta
+        item = {'id':1,'loja':ofertas.ML,'pagina':self.pagina,'link':self.link}
+        with patch('ofertas.destaque_ml',side_effect=RuntimeError), patch('builtins.print'):
+            for _ in range(coleta.TENTATIVAS-1):
+                self.assertIsNone(coleta.conferir(item))
+            self.assertIn('mais tarde',coleta.conferir(item)['motivo'])
+        self.assertFalse(coleta.falhas)
+
+    def test_leitura_do_catalogo(self):
+        import coleta
+        pagina = ''.join(f'<a href="/go/{n}"><h3>P #{n}</h3></a>' for n in (9,8,3,7,6,5,4,2))
+        for ultimo, origens, esperados, cursor in [(5,{'Barone #7'},[6,3,8,9],9),(9,set(),[],9),(99,set(),[6,7,3,8,9],9),
+                                                   (2,set(),[4,5,6,7,3],3)]:
+            with patch('ofertas.consultar',return_value=pagina), patch.object(coleta,'anuncio_barone',return_value=''), \
+                 patch.object(coleta,'site') as site:
+                coleta.coletar_barone(ultimo,origens)
+            envios = [c.args[0] for c in site.call_args_list]
+            self.assertEqual([e['origem'] for e in envios[:-1]],[f'Barone #{n}' for n in esperados])
+            self.assertEqual(envios[-1]['ultimo'],cursor)
 
     def test_catalogo(self):
         import coleta
