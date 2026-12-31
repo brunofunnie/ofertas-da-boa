@@ -15,6 +15,7 @@ ML, SHOPEE, ALI = 'Mercado Livre', 'Shopee', 'AliExpress'
 LOJAS = {ML: ('mercadolivre.com.br','mercadolivre.com','meli.la'),
          SHOPEE: ('shopee.com.br','shope.ee'), ALI: ('aliexpress.com','aliexpress.us')}
 OFERTAS = 596
+EXATO = 'Anúncio exato'
 
 
 class SemRedirecionamento(HTTPRedirectHandler):
@@ -49,6 +50,12 @@ def codigo_ml(url):
     return wid if re.fullmatch(r'MLB\d+',wid) else ''
 
 
+def codigos_ml(url):
+    """Anúncio e página de catálogo. O vendedor em destaque pode mudar na mesma página."""
+    pagina = re.search(r'/(?:p/MLB|up/MLBU)\d+(?=/|$)',urlsplit(url).path)
+    return {c for c in (codigo_ml(url),pagina and pagina[0]) if c}
+
+
 def ler_pagina(url, config, seletores):
     corpo = json.dumps({'jsonrpc':'2.0','id':1,'method':'tools/call','params':{
         'name':'web_scraper','arguments':{'url':url,'onlyMainContent':False,'timeoutMs':15000,
@@ -61,20 +68,30 @@ def ler_pagina(url, config, seletores):
     return json.loads(result['content'][0]['text'])
 
 
-def destaque_ml(link, esperado, config):
-    """Lê o produto em destaque do link curto. Os demais cartões da página são recomendações."""
+def destaque_ml(link, pagina, config):
+    """Lê o produto em destaque do link curto. Os demais cartões da página são recomendações.
+    Sem a página esperada, aceita o anúncio que o link indicar."""
     d = ler_pagina(link,config,{
         'titulos':{'selector':'.poly-component__title','all':True},
         'links':{'selector':'a.poly-component__title, .poly-component__title a','attr':'href','all':True},
         'fotos':{'selector':'.poly-card img','attr':'src','all':True},
         'precos':{'selector':'.poly-price__current .andes-money-amount','all':True}})
     host = urlsplit(d['finalUrl']).hostname or ''
+    if not pagina and host == 'www.mercadolivre.com.br' and urlsplit(d['finalUrl']).path == '/gz/account-verification':
+        # A loja pediu login, mas o endereço do anúncio está no próprio redirecionamento.
+        destino = parse_qs(urlsplit(d['finalUrl']).query).get('go',[''])[0]
+        item = re.search(r'item_id:(MLB\d+)',unquote(destino))
+        destino = destino.split('?')[0].split('#')[0]+('#wid='+item[1] if item else '')
+        if dominio_valido(destino,ML) and codigos_ml(destino):
+            return {'valor':None,'foto':'','titulo':'','pagina':destino}
+        return
     dados = d.get('extracted') or {}
     if d['statusCode'] != 200 or host != 'www.mercadolivre.com.br' or not all(
             dados.get(k) for k in ('titulos','links','precos')):
         return
     titulo, url, preco = (dados[k][0] for k in ('titulos','links','precos'))
-    if 'card-featured' not in url or codigo_ml(url) != esperado:
+    codigos = codigos_ml(url)
+    if 'card-featured' not in url or not codigos or (pagina and not codigos & codigos_ml(pagina)):
         return
     # O resumo da página repete título e preço do destaque. Os dois precisam concordar.
     resumo = re.search(r'! (.+) - R\$\s*([\d.]+(?:,\d{1,2})?) no Mercado Livre',d['content'].get('excerpt') or '')
@@ -89,7 +106,40 @@ def destaque_ml(link, esperado, config):
     ident = re.fullmatch(r'https://http2\.mlstatic\.com/D_NQ_NP_(\d+-[A-Z]+\d+_\d+)-[A-Z]\.\w+',capa)
     cartao = (dados.get('fotos') or [''])[0]
     foto = ident and ('_'+ident[1]+'-') in cartao and f'https://http2.mlstatic.com/D_NQ_NP_2X_{ident[1]}-F.webp'
-    return {'valor':valores[0],'foto':foto or ''}
+    wid = codigo_ml(url)
+    limpa = url.split('?')[0].split('#')[0]
+    if wid and codigo_ml(limpa) != wid:
+        limpa += '#wid='+wid
+    return {'valor':valores[0],'foto':foto or '','titulo':titulo,'pagina':limpa}
+
+
+def anuncio_exato(link, config):
+    """Encontra o anúncio indicado por um link curto. Nunca aproveita o link de outro afiliado."""
+    host = urlsplit(link).hostname or ''
+    if host == 'meli.la' or host.endswith(('mercadolivre.com','mercadolivre.com.br')):
+        d = destaque_ml(link,'',config) if dominio_valido(link,ML) else None
+        return d and {'Loja':ML,'Anúncio':d['titulo'],'Página da loja':d['pagina'],
+                      'Preço R$':str(d['valor']) if d['valor'] else None,'Origem':EXATO}
+    for _ in range(4):
+        loja = next((l for l in (SHOPEE,ALI) if dominio_valido(link,l)),None)
+        if not loja:
+            return
+        limpa = link.split('?')[0].split('#')[0]
+        path = unquote(urlsplit(limpa).path)
+        if re.search(r'-i\.\d+\.\d+$' if loja == SHOPEE else r'^/item/\d+\.html$',path):
+            titulo = re.sub(r'-i\.\d+\.\d+$','',path).strip('/').replace('-',' ') if loja == SHOPEE else ''
+            return {'Loja':loja,'Anúncio':titulo,'Página da loja':limpa,'Preço R$':None,'Origem':EXATO}
+        link = redirecionamento(link)
+
+
+def redirecionamento(url):
+    try:
+        consultar(url,pagina=True)
+    except HTTPError as e:
+        if e.code in (301,302,303,307,308):
+            return re.sub(r'(%20|\s).*$','',(e.headers.get('Location') or '').strip())
+        raise
+    return ''
 
 
 def normal(texto):
@@ -283,6 +333,7 @@ def resumo(itens):
 
 
 LOTES_ML = 597
+TAMANHO_LOTE = 25
 ETIQUETA_ML = 'ofertasdaboa'
 GERADOR_ML = 'https://www.mercadolivre.com.br/afiliados/linkbuilder#hub'
 
@@ -387,9 +438,12 @@ def lotes_mercado_livre(listar, tabela, chave):
             continue
         if not re.search(r'/MLB[U]?-?\d+', urlsplit(url).path):
             continue
+        # Resultado de busca por nome pode ser outro produto. Só entra depois de escolhido.
+        if not item['Selecionar'] and item['Origem'] != EXATO:
+            continue
         fila.append(item)
-    for inicio in range(0, len(fila), 5):
-        tabela(LOTES_ML, data=preparar_lote(fila[inicio:inicio+5], chave))
+    for inicio in range(0, len(fila), TAMANHO_LOTE):
+        tabela(LOTES_ML, data=preparar_lote(fila[inicio:inicio+TAMANHO_LOTE], chave))
 
 
 def sincronizar(produtos, listar, tabela, config):
@@ -411,6 +465,8 @@ def sincronizar(produtos, listar, tabela, config):
             antigo = agora-datetime.fromisoformat(p['Última pesquisa']) >= timedelta(days=1)
         except (TypeError,ValueError):
             antigo = True
+        if any(x['Origem'] == EXATO for x in registros):
+            antigo = False
         if processados < 1 and (antigo or p['Pesquisar novamente']):
             for loja in LOJAS:
                 if any(x['Loja']==loja and x.get('Anúncio pausado') for x in registros):

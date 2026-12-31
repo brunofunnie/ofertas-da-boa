@@ -11,7 +11,7 @@ Vitrine WordPress com MySQL 8.4. O Docker Compose mantém dois volumes, um para 
 
 ## Catálogo
 
-Em Produtos → Adicionar produto, escolha a categoria, a imagem destacada e o resumo. Use blocos para o texto e a galeria. Na barra lateral do Gutenberg, em Produto → Detalhes da vitrine, informe características, lojas e links de afiliado. Para vídeos, inclua o autor e o link original. O WordPress incorpora vídeos de provedores compatíveis. Use tags de produto para as seleções como “Para presentear”. As categorias com produtos aparecem no menu, com foto automática. Use Rascunho para preparar uma oferta antes de publicar.
+A vitrine é uma lista de cartões com foto, nome e um botão para a loja. Não há página de detalhes: o endereço de um produto leva à página inicial. Em Produtos → Adicionar produto, preencha o título, a categoria e a foto de capa. Na barra lateral do Gutenberg, em Produto → Detalhes da vitrine, informe a loja e o link de afiliado e, se quiser, escolha Mais fotos. Com duas ou mais fotos, o cartão vira um carrossel, que gira com o mouse em cima e tem setas. O botão mostra a logo do Mercado Livre, da Shopee ou do AliExpress conforme o domínio do link. Outras lojas aparecem pelo nome. Use tags de produto para as seleções como “Para presentear”. As categorias com produtos aparecem no menu, com foto automática. Use Rascunho para preparar uma oferta antes de publicar.
 
 Para parar, use `docker compose stop`. Para iniciar novamente, use `docker compose up -d`. O conteúdo cadastrado fica nos volumes locais e precisa de backup separado do tema.
 
@@ -19,7 +19,7 @@ Para parar, use `docker compose stop`. Para iniciar novamente, use `docker compo
 
 Em Aparência → Editor, abra Modelos para editar a página inicial, a página de produto (post individual), os arquivos de categoria e a busca. O catálogo mostra seis produtos por vez, ordenados por data ou nome. As seleções vêm das tags com produtos publicados. A parte “Grade e cartões de produtos” controla os cartões usados na página inicial, nas categorias e na busca. As partes de modelo também incluem o cabeçalho e o rodapé.
 
-No modelo de produto, os blocos Links de afiliado, Características e Vídeos com crédito usam os dados do produto atual. Mova os blocos para alterar a posição dessas seções. As alterações salvas no Editor do site ficam no banco do WordPress e têm prioridade sobre os arquivos do tema.
+O bloco Cartão do produto monta as fotos, o nome e os botões das lojas. As alterações salvas no Editor do site ficam no banco do WordPress e têm prioridade sobre os arquivos do tema.
 
 ## Publicação
 
@@ -37,7 +37,7 @@ A stack ofertas-vitrine é gerenciada pela API do Dockhand no ambiente bart. O m
 
 ## Coleta e análise
 
-O fluxo Coleta e análise com Gemini chama o serviço privado a cada minuto. A tabela Fontes aceita o catálogo do Eu Sou Barone e canais do YouTube por ID, @ ou endereço de canal. Marque Ativa para verificar a fonte a cada 30 minutos. Os filtros opcionais são palavras separadas por vírgulas. A primeira leitura considera os cinco primeiros itens numerados do Barone ou o vídeo mais recente compatível do feed do YouTube. O serviço guarda a posição da última leitura.
+O fluxo Coleta e análise com Gemini chama o serviço privado a cada minuto. A tabela Fontes aceita o catálogo do Eu Sou Barone e canais do YouTube por ID, @ ou endereço de canal. Marque Ativa para verificar a fonte a cada 30 minutos. Os filtros opcionais são palavras separadas por vírgulas. Para cada item do Barone, o coletor segue o redirecionador `/go/` até o anúncio exato, descarta o link de afiliado do criador e grava a oferta já selecionada, com origem Anúncio exato. O produto entra em Revisar. Quando o destino não indica um anúncio, o campo Resultado avisa. São até cinco itens por leitura. A primeira leitura considera os cinco primeiros itens numerados do Barone ou o vídeo mais recente compatível do feed do YouTube. O serviço guarda a posição da última leitura.
 
 Para um vídeo avulso, cole o link em Referência original na tabela Produtos e use Coletado. Instagram, Facebook e TikTok dependem dos metadados públicos. Complete Legenda ou transcrição e Criador quando necessário. Vídeos públicos do YouTube têm análise limitada aos primeiros 120 segundos. O processamento envia ao Gemini o material da referência e o texto fornecido. As credenciais ficam na VPS em /opt/ofertas-vitrine/coleta.env, com GEMINI_API_KEY, BASEROW_TOKEN e COLETA_TOKEN. O fluxo usa a credencial Coleta privada no n8n.
 
@@ -45,7 +45,7 @@ A IA preenche campos editoriais vazios e registra evidências e dúvidas. Cada e
 
 ## Pesquisa de ofertas
 
-Na visualização Pesquisa e comparação da tabela Produtos, consulte as buscas das três lojas e o resumo dos candidatos. O fluxo de coleta pesquisa um produto por execução, com intervalo de um dia por produto. Marque Pesquisar novamente para antecipar a busca. Produtos aprovados, arquivados e encaminhados ao WordPress ficam fora da pesquisa.
+Na visualização Pesquisa e comparação da tabela Produtos, consulte as buscas das três lojas e o resumo dos candidatos. O fluxo de coleta pesquisa um produto por execução, com intervalo de um dia por produto. Marque Pesquisar novamente para antecipar a busca. Produtos com anúncio exato, aprovados, arquivados e encaminhados ao WordPress ficam fora da pesquisa.
 
 Na tabela Ofertas, confira o anúncio, a variação, o preço e a origem. Preços de índice são referências históricas. Frete, cupons, impostos e disponibilidade devem ser conferidos na loja. Em caso de dúvida, use a busca manual. Selecione apenas uma oferta. Com as credenciais ativas, a Shopee e o AliExpress podem gerar um link para o anúncio selecionado se o campo estiver vazio. Para o Mercado Livre, cole o link gerado na sua conta. O n8n transfere loja e link para a curadoria e preserva a aprovação manual. Para trocar, desmarque a oferta anterior e limpe o link na curadoria antes de selecionar a nova.
 
@@ -57,22 +57,14 @@ Sem credenciais, a busca usa referências públicas indexadas para Mercado Livre
 
 Na tabela Lotes Mercado Livre, copie a célula URLs originais e cole no [gerador oficial](https://www.mercadolivre.com.br/afiliados/linkbuilder#hub). Confira a etiqueta ofertasdaboa, gere os links curtos e use Copiar todos. Abra a célula Links curtos para edição, cole o bloco inteiro e marque Confirmei ordem e etiqueta. Cada linha corresponde à mesma posição na lista original. Se um anúncio estiver pausado, escreva PAUSADO na linha dele. Por exemplo, quando o primeiro de quatro anúncios estiver pausado, cole PAUSADO na primeira linha e os três links confirmados nas linhas seguintes. O coletor retira anúncios pausados dos lotes e da comparação até que você desmarque Anúncio pausado em Ofertas. A etiqueta e a ordem efetiva dos destinos precisam ser conferidas no gerador, pois o endereço curto é opaco.
 
-A cada execução, o coletor agrupa até cinco anúncios pendentes por lote. O coletor confere a lista original, o formato, a quantidade e a duplicidade dos links e grava o retorno na tabela Ofertas. Se houver erro, corrija o lote e confirme novamente. A seleção da oferta e a aprovação do produto são etapas separadas.
+A cada execução, o coletor agrupa até 25 anúncios pendentes por lote. Entram somente anúncios exatos ou ofertas marcadas em Selecionar, porque a busca por nome pode trazer outro produto. O coletor confere a lista original, o formato, a quantidade e a duplicidade dos links e grava o retorno na tabela Ofertas. Se houver erro, corrija o lote e confirme novamente. A seleção da oferta e a aprovação do produto são etapas separadas.
 
 ## Enriquecimento de rascunhos
 
 A coleta processa até um rascunho por ciclo com status “Rascunho criado”, ID WordPress e uma única oferta selecionada e ativa. Loja e link próprio precisam coincidir. O coletor grava a ficha e a marca Curadoria v1 em Evidências. A linha volta temporariamente a Aprovado para passar pelo fluxo de importação do n8n. O WordPress exige o mesmo rascunho, vínculo, título e link. Preenche apenas campos editoriais vazios. O fluxo não publica. Confira o campo Resultado no Baserow e revise os dados sugeridos pela IA.
 
-Quando disponível, MELI_ACCESS_TOKEN permite consultar o item MLB. Sem a ficha da loja, a análise usa os títulos aprovados e do anúncio. Para links meli.la, o coletor usa a foto principal do anúncio selecionado, lida pelo everything-helper com a mesma conferência dos preços. A galeria do anúncio exige login e não é coletada. Na falta dessa foto, usa a do catálogo do Barone próxima ao número do item, que pode ser de outro produto. Em Produtos → Editar, abra “Curadoria • fontes e imagens”. Confira a variante e a permissão de uso antes de importar. Uma conta com permissão de upload pode converter em WebP, preencher a capa e inserir as demais fotos em galeria do Gutenberg. Os arquivos da biblioteca podem ter URL pública mesmo com o produto em rascunho.
+Quando disponível, MELI_ACCESS_TOKEN permite consultar o item MLB. Sem a ficha da loja, a análise usa os títulos aprovados e do anúncio. Para links meli.la, o coletor usa a foto principal do anúncio selecionado, lida pelo everything-helper. O código MLB (do anúncio ou da página de catálogo) precisa ser o da oferta, e o título e o preço precisam coincidir com o resumo da página. O EVERYTHING_HELPER_MCP_URL e o EVERYTHING_HELPER_MCP_TOKEN têm origem no Infisical, em VPS → prod → /containers/ofertas-da-boa, com cópia em coleta.env. A galeria do anúncio exige login e não é coletada. Na falta dessa foto, usa a do catálogo do Barone próxima ao número do item, que pode ser de outro produto. Em Produtos → Editar, abra “Curadoria • fontes e imagens”. Confira a variante e a permissão de uso antes de importar. Uma conta com permissão de upload pode converter em WebP, preencher a capa e incluir as demais em Mais fotos. Os arquivos da biblioteca podem ter URL pública mesmo com o produto em rascunho.
 
 Para vídeo local autorizado, use em fry.lan `python3 vps/quadros.py video.mp4 pasta-nova`. Requer ffmpeg e ffprobe. Gera até cinco quadros representativos dos primeiros dois minutos e registra a origem. Revise os arquivos e use a biblioteca do WordPress. Esta ferramenta funciona separadamente do n8n.
 
 Testes do coletor com `python3 -B -m unittest discover -s vps`.
-
-## Preços
-
-O bloco Preço da primeira oferta mostra o valor em reais, loja e horário de Brasília. O painel de edição permite informar a URL original do anúncio da primeira oferta e um valor conferido manualmente. O link de afiliado continua sendo o destino da compra. A cotação vence em 24 horas. Em caso de falha temporária, o valor anterior permanece até vencer. Um anúncio confirmado como inativo pelo Mercado Livre perde o preço. Produtos de demonstração com busca genérica não recebem preços.
-
-No Mercado Livre, o coletor lê a página do link curto (meli.la) pelo everything-helper e usa apenas o produto em destaque. O código MLB precisa ser o da URL original cadastrada, o título precisa coincidir com o resumo da página e o preço precisa ser o mesmo no cartão e no resumo. Se algo divergir, nenhum valor é gravado. Com MELI_ACCESS_TOKEN, a consulta passa a usar a API oficial. Por esse caminho não há confirmação de anúncio pausado, então o preço some ao vencer. Shopee e AliExpress dependem das credenciais de afiliado.
-
-O arquivo vps/precos.sh lê os anúncios do WordPress, consulta pelo contêiner do coletor e grava o resultado. Fica em /opt/ofertas-vitrine com precos.py. O arquivo vps/precos.cron vai para /etc/cron.d/ofertas-precos e executa a rotina a cada 6 horas. Consulte o registro com `journalctl -t ofertas-precos`. O EVERYTHING_HELPER_MCP_URL e o EVERYTHING_HELPER_MCP_TOKEN têm origem no Infisical, em VPS → prod → /containers/ofertas-da-boa, com cópia em coleta.env. Ao trocar o token no Infisical, atualize também a cópia.

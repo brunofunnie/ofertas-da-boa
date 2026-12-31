@@ -107,38 +107,63 @@ def normalizar(text):
     return ''.join(c for c in unicodedata.normalize('NFD', text.lower()) if not unicodedata.combining(c))
 
 
-def coletar_barone(fonte, itens):
-    # Somente títulos visíveis. Ignora imagens, redirecionadores e ofertas do criador.
-    titulos = re.findall(r'<h3\b[^>]*>([^<]+)</h3>', publico(BARONE), re.I)
+def itens_barone(pagina):
+    """Número, nome e redirecionador de cada produto, na ordem do catálogo."""
     produtos = {}
-    for titulo in titulos:
-        match = re.fullmatch(r'(.+?)\s*#(\d+)\s*', html.unescape(titulo).strip())
+    for go, bloco in re.findall(r'<a href="(/go/\d+)"[^>]*>(.*?)</a>', pagina, re.I | re.S):
+        titulo = re.search(r'<h3\b[^>]*>([^<]+)</h3>', bloco, re.I)
+        match = titulo and re.fullmatch(r'(.+?)\s*#(\d+)\s*', html.unescape(titulo[1]).strip())
         if match:
-            produtos.setdefault(int(match[2]), match[1].strip())
+            produtos.setdefault(int(match[2]), (match[1].strip(), go))
+    return produtos
+
+
+def anuncio_barone(go):
+    """O redirecionador só identifica o anúncio. O link de afiliado do criador é descartado."""
+    try:
+        return ofertas.anuncio_exato(ofertas.redirecionamento(urljoin(BARONE, go)), os.environ)
+    except Exception as exc:
+        print('Anúncio do catálogo indisponível:', type(exc).__name__, flush=True)
+
+
+def coletar_barone(fonte, itens):
+    produtos = itens_barone(publico(BARONE))
     if not produtos:
         raise ValueError('Catálogo sem títulos reconhecíveis.')
     cursor = int(fonte['Último item'] or 0)
     # A ordem do catálogo indica recência. Há números antigos fora de sequência.
     numeros = list(produtos)
     if cursor and cursor in numeros:
-        novos = list(reversed(numeros[:numeros.index(cursor)]))[:20]
+        novos = list(reversed(numeros[:numeros.index(cursor)]))[:5]
     else:
         novos = list(reversed(numeros[:5]))
     filtro = [normalizar(s.strip()) for s in (fonte['Filtro de palavras'] or '').split(',') if s.strip()]
     total = 0
     for n in novos:
-        nome = produtos[n]
+        nome, go = produtos[n]
         codigo = f'Barone #{n}'
         if codigo in itens or (filtro and not any(f in normalizar(nome) for f in filtro)):
             continue
-        tabela(PRODUTOS, data={
-            'Produto':nome, 'Criador':'Eu Sou Barone', 'Item no catálogo':codigo,
-            'Perfil do criador':PERFIL, 'Status':COLETADO,
-            'Referência original':BARONE + '#:~:text=' + quote('#'+str(n), safe=''),
-        })
+        cadastrar(nome, codigo, anuncio_barone(go))
         itens.add(codigo)
         total += 1
     return {'Último item':str(novos[-1] if novos else cursor), 'Resultado':f'{total} produto(s) novo(s).'}
+
+
+def cadastrar(nome, codigo, anuncio):
+    row = tabela(PRODUTOS, data={
+        'Produto':nome, 'Item no catálogo':codigo, 'Status':REVISAR,
+        'Resultado':'Anúncio exato encontrado. Falta o seu link de afiliado.' if anuncio
+                    else 'Anúncio original indisponível. Escolha uma oferta ou arquive.'})
+    if anuncio:
+        tabela(ofertas.OFERTAS, data=oferta_exata(row, anuncio))
+    return row
+
+
+def oferta_exata(row, anuncio):
+    return {**anuncio, 'Anúncio':anuncio['Anúncio'] or row['Produto'], 'Produto':row['Produto'],
+            'ID produto':str(row['id']), 'Selecionar':True,
+            'Consulta':datetime.now(timezone.utc).isoformat(timespec='minutes')}
 
 
 def coletar_fonte(fonte, conhecidas, itens):
@@ -343,10 +368,10 @@ def detalhes(p, item):
             pass
     fonte = pagina if 'Título da loja' in dados else p['Referência original']
     link = p['Link de afiliado próprio']
-    if (not fotos and item['Loja'] == ofertas.ML and ofertas.codigo_ml(pagina)
+    if (not fotos and item['Loja'] == ofertas.ML and ofertas.codigos_ml(pagina)
             and urlsplit(link).hostname == 'meli.la' and os.getenv('EVERYTHING_HELPER_MCP_TOKEN')):
         try:
-            destaque = ofertas.destaque_ml(link,ofertas.codigo_ml(pagina),os.environ)
+            destaque = ofertas.destaque_ml(link,pagina,os.environ)
             if destaque and FOTO.fullmatch(destaque['foto']):
                 fotos, fonte = [destaque['foto']], pagina
         except Exception as exc:
