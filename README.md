@@ -53,18 +53,32 @@ O coletor usa o arquivo privado coleta.env da VPS. A Shopee Afiliados requer SHO
 
 Sem credenciais, a busca usa referências públicas indexadas para Mercado Livre e Shopee e os anúncios em BRL da página pública do AliExpress. Os resultados podem ser incompletos. O campo de afiliado fica reservado para links retornados pela conta do programa ou informados pelo operador.
 
-## Mercado Livre em lote
+## Links do Mercado Livre, um por linha
 
-Na tabela Lotes Mercado Livre, copie a célula URLs originais e cole no [gerador oficial](https://www.mercadolivre.com.br/afiliados/linkbuilder#hub). Confira a etiqueta ofertasdaboa, gere os links curtos e use Copiar todos. Abra a célula Links curtos para edição, cole o bloco inteiro e marque Confirmei ordem e etiqueta. Cada linha corresponde à mesma posição na lista original. Se um anúncio estiver pausado, escreva PAUSADO na linha dele. Por exemplo, quando o primeiro de quatro anúncios estiver pausado, cole PAUSADO na primeira linha e os três links confirmados nas linhas seguintes. O coletor retira anúncios pausados dos lotes e da comparação até que você desmarque Anúncio pausado em Ofertas. A etiqueta e a ordem efetiva dos destinos precisam ser conferidas no gerador, pois o endereço curto é opaco.
+Na tabela Ofertas, abra a visão “1 · Colar links do Mercado Livre”. Ela mostra só anúncios escolhidos e ainda sem link.
 
-A cada execução, o coletor agrupa até 25 anúncios pendentes por lote. Entram somente anúncios exatos ou ofertas marcadas em Selecionar, porque a busca por nome pode trazer outro produto. O coletor confere a lista original, o formato, a quantidade e a duplicidade dos links e grava o retorno na tabela Ofertas. Se houver erro, corrija o lote e confirme novamente. A seleção da oferta e a aprovação do produto são etapas separadas.
+1. Selecione as células de Página da loja e copie.
+2. Cole no [gerador oficial](https://www.mercadolivre.com.br/afiliados/linkbuilder#hub), com a etiqueta ofertasdaboa. Ele aceitou 25 endereços por vez.
+3. Use Copiar todos, selecione a primeira célula de Colar link do gerador e cole. O Baserow distribui um link por linha.
+
+A cada minuto, o coletor abre cada link e confere se ele leva ao anúncio daquela linha, com a etiqueta ofertasdaboa. O link aceito vai para Link de afiliado próprio e a linha sai da visão. Se houver problema, o texto continua no campo e Resultado explica o motivo. Corrija só aquela linha. Escreva PAUSADO para anúncio pausado ou mantenha o aviso “Este produto não cumpre com os requisitos do Programa”. Esses casos vão para “2 · Pausados ou recusados”. Para tentar de novo, desmarque Anúncio pausado e marque Selecionar.
+
+A tabela Lotes antigos (histórico) não é mais usada.
+
+## Remover um produto
+
+Entre em https://vitrine.ofertasdaboa.com.br com uma conta que possa excluir produtos. Cada cartão mostra o botão Remover, que envia o produto para a lixeira do WordPress e oferece Desfazer. O domínio público descarta cookies e nunca mostra o botão. Em até um minuto, o coletor consulta `/situacao` pela rede interna e muda a linha do Baserow para Arquivado. Restaurar pela lixeira também devolve a situação no Baserow. Arquivar no Baserow não retira o produto do site.
 
 ## Enriquecimento de rascunhos
 
-A coleta processa até um rascunho por ciclo com status “Rascunho criado”, ID WordPress e uma única oferta selecionada e ativa. Loja e link próprio precisam coincidir. O coletor grava a ficha e a marca Curadoria v1 em Evidências. A linha volta temporariamente a Aprovado para passar pelo fluxo de importação do n8n. O WordPress exige o mesmo rascunho, vínculo, título e link. Preenche apenas campos editoriais vazios. O fluxo não publica. Confira o campo Resultado no Baserow e revise os dados sugeridos pela IA.
+A coleta processa até um rascunho por ciclo com status “Rascunho criado”, ID WordPress e uma única oferta selecionada e ativa. Loja e link próprio precisam coincidir. O coletor grava a ficha e a marca Curadoria v1 em Evidências. A linha volta temporariamente a Aprovado para passar pelo fluxo de importação do n8n. Anúncios exatos dispensam os textos da IA: só a foto conferida é enviada e vira a capa do rascunho. Depois da publicação, o status passa a Publicado. O WordPress exige o mesmo rascunho, vínculo, título e link. Preenche apenas campos editoriais vazios. O fluxo não publica. Confira o campo Resultado no Baserow e revise os dados sugeridos pela IA.
 
 Quando disponível, MELI_ACCESS_TOKEN permite consultar o item MLB. Sem a ficha da loja, a análise usa os títulos aprovados e do anúncio. Para links meli.la, o coletor usa a foto principal do anúncio selecionado, lida pelo everything-helper. O código MLB (do anúncio ou da página de catálogo) precisa ser o da oferta, e o título e o preço precisam coincidir com o resumo da página. O EVERYTHING_HELPER_MCP_URL e o EVERYTHING_HELPER_MCP_TOKEN têm origem no Infisical, em VPS → prod → /containers/ofertas-da-boa, com cópia em coleta.env. A galeria do anúncio exige login e não é coletada. Na falta dessa foto, usa a do catálogo do Barone próxima ao número do item, que pode ser de outro produto. Em Produtos → Editar, abra “Curadoria • fontes e imagens”. Confira a variante e a permissão de uso antes de importar. Uma conta com permissão de upload pode converter em WebP, preencher a capa e incluir as demais em Mais fotos. Os arquivos da biblioteca podem ter URL pública mesmo com o produto em rascunho.
 
 Para vídeo local autorizado, use em fry.lan `python3 vps/quadros.py video.mp4 pasta-nova`. Requer ffmpeg e ffprobe. Gera até cinco quadros representativos dos primeiros dois minutos e registra a origem. Revise os arquivos e use a biblioteca do WordPress. Esta ferramenta funciona separadamente do n8n.
 
 Testes do coletor com `python3 -B -m unittest discover -s vps`.
+
+## Fotos no cartão
+
+Com o mouse sobre o cartão, as fotos giram sozinhas. Ao clicar na foto, ela abre ampliada, com as miniaturas do produto empilhadas ao lado, o nome e os botões das lojas. A capa e as fotos de Mais fotos entram na lista. O acesso à loja fica no nome e nos botões. A página do link curto mostra só a foto principal do anúncio. A segunda imagem dessa página pertence a uma recomendação e não deve ser usada.

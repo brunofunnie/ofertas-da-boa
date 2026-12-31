@@ -37,7 +37,7 @@ class Ofertas(unittest.TestCase):
                              esperada and f'https://http2.mlstatic.com/{esperada}.webp')
         api.side_effect=[pagina()]
         self.assertEqual(ofertas.destaque_ml(self.link,self.pagina,config),
-                         dict(valor=Decimal('1029.98'),foto='',titulo='Máquina X',pagina=self.pagina))
+                         dict(valor=Decimal('1029.98'),foto='',titulo='Máquina X',pagina=self.pagina,etiqueta=''))
         self.assertEqual(json.loads(api.call_args.args[1])['params']['arguments']['url'],self.link)
         for bad in [dict(titulo='Outro'),dict(url='https://produto.mercadolivre.com.br/MLB-999-x'+fim),
                     dict(url=self.pagina),dict(preco='R$5'),dict(resumo='R$ 5'),
@@ -65,21 +65,44 @@ class Ofertas(unittest.TestCase):
             self.assertEqual(ofertas.anuncio_exato('https://s.shopee.com.br/a',{})['Página da loja'],
                              'https://shopee.com.br/Kit-X-i.1.2')
         self.assertIsNone(ofertas.anuncio_exato('https://example.com/a',{}))
+        for link, esperado in [('https://shopee.com.br/opaanlp/11/22?utm_source=outro','https://shopee.com.br/product/11/22'),
+                               (base+'x/p/MLB5?matt_tool=1#a=b&wid=MLB6',base+'x/p/MLB5#wid=MLB6')]:
+            self.assertEqual(ofertas.anuncio_exato(link,{})['Página da loja'],esperado)
 
     def test_mesmo_catalogo(self):
         a, b = ('https://www.mercadolivre.com.br/x/p/MLB1#wid=MLB'+n for n in '23')
         self.assertEqual(ofertas.codigos_ml(a) & ofertas.codigos_ml(b),{'/p/MLB1'})
 
-    def test_lotes_so_com_escolhidos(self):
-        def oferta(i, **extra):
-            return {'id':i,'Loja':ofertas.ML,'Produto':'X','Página da loja':f'https://produto.mercadolivre.com.br/MLB-{i}-x',
-                    'Link de afiliado próprio':'','Selecionar':False,'Origem':'Busca',**extra}
-        linhas = [oferta(1),oferta(2,Selecionar=True)]+[oferta(i,Origem=ofertas.EXATO) for i in range(3,30)]
-        criados = []
-        ofertas.lotes_mercado_livre(lambda t: linhas if t == ofertas.OFERTAS else [],
-                                    lambda t, data=None: criados.append(data),'chave')
-        self.assertEqual([len(l['URLs originais'].splitlines()) for l in criados],[25,3])
-        self.assertNotIn('MLB-1-x',criados[0]['URLs originais'])
+    def test_link_por_linha(self):
+        def oferta(i, colado, **extra):
+            return {'id':i,'Loja':ofertas.ML,'Página da loja':f'https://produto.mercadolivre.com.br/MLB-{i}-x','Resultado':'',
+                    'Link de afiliado próprio':'','Selecionar':True,'Anúncio pausado':False,ofertas.COLAR:colado,**extra}
+        aviso = '⚠️ Este produto não cumpre com os requisitos do Programa.'
+        linhas = {o['id']:o for o in [oferta(1,'https://meli.la/a'),oferta(2,aviso),oferta(3,'pausado'),
+            oferta(4,'https://meli.la/troca'),oferta(5,'https://meli.la/a'),oferta(6,'https://example.com/x'),
+            oferta(7,''),oferta(8,'https://meli.la/fora'),oferta(9,'https://meli.la/etiqueta'),
+            oferta(10,'https://s.shopee.com.br/z',Loja=ofertas.SHOPEE)]}
+        def tabela(t, row, data=None):
+            if data is not None:
+                linhas[row] = {**linhas[row],**data}
+            return linhas[row]
+        def destaque(link, pagina, config):
+            if link.endswith('fora'):
+                raise RuntimeError
+            return None if link.endswith('troca') else {'etiqueta':'outra' if link.endswith('etiqueta') else 'ofertasdaboa'}
+        with patch('ofertas.destaque_ml',side_effect=destaque) as aberto:
+            self.assertEqual(ofertas.importar_links(lambda t: list(linhas.values()),tabela,{}),2)
+            self.assertEqual((linhas[1]['Link de afiliado próprio'],linhas[1][ofertas.COLAR]),('https://meli.la/a',''))
+            self.assertEqual((linhas[2]['Resultado'],linhas[2]['Selecionar'],linhas[2]['Anúncio pausado']),(ofertas.FORA,False,True))
+            self.assertEqual(linhas[3]['Resultado'],'Anúncio pausado no Mercado Livre.')
+            for i, motivo in {4:'não abre o anúncio',5:'já está em outra',6:'meli.la',9:'etiqueta'}.items():
+                self.assertIn(motivo,linhas[i]['Resultado'])
+                self.assertFalse(linhas[i]['Link de afiliado próprio'])
+            self.assertEqual((linhas[8]['Resultado'],linhas[8][ofertas.COLAR]),('','https://meli.la/fora'))
+            self.assertEqual(linhas[10]['Link de afiliado próprio'],'https://s.shopee.com.br/z')
+            aberto.reset_mock()
+            ofertas.importar_links(lambda t: list(linhas.values()),tabela,{})
+            self.assertEqual([c.args[0] for c in aberto.call_args_list],['https://meli.la/fora'])
 
     def test_catalogo(self):
         import coleta

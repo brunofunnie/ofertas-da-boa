@@ -41,6 +41,13 @@ function odb_complementar($id, $row, $dados, $link) {
         'fotos'=>array_slice((array)($dados['Fotos para conferir'] ?? []),0,5),
         'verificar'=>sanitize_textarea_field($row['Verificar antes de aprovar'] ?? ''),
     ]));
+    // A foto do anúncio exato já foi conferida pelo código do produto. As demais dependem do operador.
+    if (!empty($dados['Exato']) && !has_post_thumbnail($id)) {
+        $foto = odb_importar_foto($id, $dados['Fotos para conferir'][0] ?? '');
+        return ['ok'=>true,'id'=>$id,'url'=>admin_url("post.php?post=$id&action=edit"),
+            'message'=>is_wp_error($foto) ? 'Rascunho sem foto. Adicione a capa antes de publicar.'
+                : 'Rascunho com foto. Confira e publique.'];
+    }
     return ['ok'=>true,'id'=>$id,'url'=>admin_url("post.php?post=$id&action=edit"),
         'message'=>'Rascunho enriquecido. Confira as fontes e a mídia no editor antes de publicar.'];
 }
@@ -69,13 +76,10 @@ add_action('add_meta_boxes_post', function ($post) {
     },'post','normal');
 });
 
-add_action('wp_ajax_odb_foto', function () {
-    $id = absint($_POST['produto'] ?? 0);
-    check_ajax_referer('odb-foto-'.$id);
-    if (!current_user_can('upload_files') || !current_user_can('edit_post',$id)
-        || !in_array(get_post_status($id),['draft','publish'],true)) wp_send_json_error('Acesso negado.',403);
-    $url = get_post_meta($id,'_odb_revisao',true)['fotos'][absint($_POST['indice'])] ?? '';
-    if (!odb_foto_valida($url)) wp_send_json_error('Imagem inválida.');
+// Baixa, converte e anexa a foto. Devolve o ID ou o motivo da falha.
+function odb_importar_foto($id, $url) {
+    if (!odb_foto_valida($url)) return new WP_Error('foto', 'Imagem inválida.');
+    foreach (['file','media','image'] as $lib) require_once ABSPATH."wp-admin/includes/$lib.php";
     $key = '_odb_foto_'.md5($url);
     $media = get_post_meta($id,$key,true);
     if (!$media || !wp_attachment_is_image($media)) {
@@ -84,17 +88,18 @@ add_action('wp_ajax_odb_foto', function () {
         $size = @getimagesizefromstring($body);
         if (wp_remote_retrieve_response_code($res)!==200 || !$size || strlen($body)>8000000
             || $size[0]*$size[1]>16000000 || !in_array($size[2],[IMAGETYPE_JPEG,IMAGETYPE_PNG,IMAGETYPE_WEBP],true)) {
-            wp_send_json_error('Arquivo indisponível ou inválido.');
+            return new WP_Error('foto', 'Arquivo indisponível ou inválido.');
         }
         $tmp = wp_tempnam('produto.webp');
         $img = @imagecreatefromstring($body);
+        if ($img) imagepalettetotruecolor($img);
         if (!$img || !function_exists('imagewebp') || !imagewebp($img,$tmp,86)) {
             @unlink($tmp);
-            wp_send_json_error('Não foi possível converter a foto.');
+            return new WP_Error('foto', 'Não foi possível converter a foto.');
         }
         $media = media_handle_sideload(['name'=>sanitize_title(get_the_title($id)).'.webp','tmp_name'=>$tmp],$id);
         @unlink($tmp);
-        if (is_wp_error($media)) wp_send_json_error($media->get_error_message());
+        if (is_wp_error($media)) return $media;
         update_post_meta($media,'_wp_attachment_image_alt',get_the_title($id));
         update_post_meta($media,'_source_url',$url);
         update_post_meta($id,$key,$media);
@@ -107,5 +112,16 @@ add_action('wp_ajax_odb_foto', function () {
             update_post_meta($id,'_vitrine_fotos',array_merge(array_filter($fotos),[(int)$media]));
         }
     }
+    return (int) $media;
+}
+
+add_action('wp_ajax_odb_foto', function () {
+    $id = absint($_POST['produto'] ?? 0);
+    check_ajax_referer('odb-foto-'.$id);
+    if (!current_user_can('upload_files') || !current_user_can('edit_post',$id)
+        || !in_array(get_post_status($id),['draft','publish'],true)) wp_send_json_error('Acesso negado.',403);
+    $url = get_post_meta($id,'_odb_revisao',true)['fotos'][absint($_POST['indice'])] ?? '';
+    $media = odb_importar_foto($id, $url);
+    if (is_wp_error($media)) wp_send_json_error($media->get_error_message());
     wp_send_json_success($media);
 });

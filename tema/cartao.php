@@ -29,18 +29,19 @@ function odb_cartao($id) {
     $ofertas = array_values(array_filter(vitrine_links($id, 'ofertas'),
         static fn($o) => !empty($o[0]) && preg_match('~^https?://~i', $o[1] ?? '')));
     $abre = $ofertas ? 'target="_blank" rel="sponsored noopener" href="'.esc_url($ofertas[0][1]).'"' : '';
-    $tag = $abre ? 'a' : 'span';
     $fotos = odb_fotos($id);
     $html = '<div class="card"><div class="fotos">';
     if ($fotos) {
-        $html .= "<$tag class=\"trilho\" $abre tabindex=\"-1\">";
+        $html .= '<div class="trilho">';
         foreach ($fotos as $i => $foto) {
-            $html .= wp_get_attachment_image($foto, 'medium_large', false, [
+            $html .= '<button type="button" class="ampliar" aria-haspopup="dialog" data-grande="'.
+                esc_url(wp_get_attachment_image_url($foto, 'full')).'" aria-label="'.
+                esc_attr("Ampliar foto de $titulo").'"'.($i ? ' tabindex="-1"' : '').'>'.wp_get_attachment_image($foto, 'medium_large', false, [
                 'alt' => $i ? $titulo.', foto '.($i+1) : $titulo, 'draggable' => 'false', 'loading' => 'lazy',
                 'sizes' => '(max-width:369px) 100vw, (max-width:1150px) 50vw, 33vw',
-            ]);
+            ]).'</button>';
         }
-        $html .= "</$tag>";
+        $html .= '</div>';
     }
     if (count($fotos) > 1) {
         $html .= '<button type="button" class="seta" data-passo="-1" aria-label="Foto anterior">‹</button>'.
@@ -48,7 +49,7 @@ function odb_cartao($id) {
             '<span class="pontos" aria-hidden="true">'.str_repeat('<i></i>', count($fotos)).'</span>';
     }
     if (str_contains($ofertas[0][0] ?? '', 'busca de exemplo')) $html .= '<span class="demo">Exemplo</span>';
-    $html .= '</div><h3>'.($abre ? "<a $abre>".esc_html($titulo).'</a>' : esc_html($titulo)).'</h3>';
+    $html .= odb_botao_remover($id).'</div><h3>'.($abre ? "<a $abre>".esc_html($titulo).'</a>' : esc_html($titulo)).'</h3>';
     foreach ($ofertas as [$nome, $link]) {
         [$logo, $texto] = odb_loja($nome, $link);
         $html .= '<a class="loja" target="_blank" rel="sponsored noopener" href="'.esc_url($link).

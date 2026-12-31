@@ -28,7 +28,7 @@ add_action('wp_enqueue_scripts', function () {
 
 add_action('pre_get_posts', function ($q) {
     if (is_admin() || !$q->is_main_query() || !($q->is_home() || $q->is_archive() || $q->is_search())) return;
-    $q->set('posts_per_page', 6);
+    $q->set('posts_per_page', 24);
     $q->set('ignore_sticky_posts', true);
     if (($_GET['ordem'] ?? '') === 'nome') {
         $q->set('orderby', 'title');
@@ -53,7 +53,7 @@ function odb_explorar() {
     <nav aria-label="Explorar categorias">
         <strong>Explorar</strong>
         <a href="<?= esc_url(home_url('/')) ?>" <?= is_home() ? 'aria-current="page"' : '' ?>><i></i>Todos os achados</a>
-        <?php foreach (get_categories(['orderby'=>'count','order'=>'DESC']) as $cat):
+        <?php foreach (get_categories(['orderby'=>'count','order'=>'DESC','exclude'=>[(int)get_option('default_category')]]) as $cat):
             $posts = get_posts(['cat'=>$cat->term_id,'numberposts'=>1,'meta_key'=>'_thumbnail_id']);
             $thumb = $posts ? get_the_post_thumbnail($posts[0], 'thumbnail', ['alt'=>'']) : ''; ?>
             <a href="<?= esc_url(get_category_link($cat)) ?>" <?= is_category($cat) ? 'aria-current="page"' : '' ?>>
@@ -84,8 +84,8 @@ function odb_filtros() {
 }
 
 function odb_ajuda() {
-    return '<details><summary>Lojas parceiras</summary><div>As ofertas indicam a loja de destino. Os exemplos do catálogo abrem uma busca no Mercado Livre.</div></details>
-    <details><summary>Como escolher</summary><div>Clique no produto para abrir a oferta. Confira o preço, o frete e a disponibilidade na loja antes de comprar.</div></details>';
+    return '<details><summary>Lojas parceiras</summary><div>Cada produto mostra em qual loja a compra é feita. Podemos receber uma comissão, sem custo extra para você.</div></details>
+    <details><summary>Como escolher</summary><div>Toque na foto para ampliar e no botão para abrir a oferta. Confira o preço, o frete e a disponibilidade na loja antes de comprar.</div></details>';
 }
 
 add_action('init', function () {

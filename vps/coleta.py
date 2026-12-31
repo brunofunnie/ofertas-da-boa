@@ -22,6 +22,7 @@ DOMINIOS = {'youtube.com', 'youtu.be', 'instagram.com', 'tiktok.com', 'facebook.
 BARONE = 'https://eusoubarone.link/'
 PERFIL = 'https://www.instagram.com/eusoubarone/'
 TRAVA = threading.Lock()
+REMOVIDO = 'Removido pelo botão do site.'
 
 
 def dominio(url):
@@ -376,7 +377,7 @@ def detalhes(p, item):
                 fotos, fonte = [destaque['foto']], pagina
         except Exception as exc:
             print('Foto do anúncio indisponível:',type(exc).__name__,flush=True)
-    if not fotos and (p['Item no catálogo'] or '').startswith('Barone #'):
+    if not fotos and item.get('Origem') != ofertas.EXATO and (p['Item no catálogo'] or '').startswith('Barone #'):
         fotos = foto_catalogo(p['Item no catálogo'], publico(BARONE))
     dados['Fonte das imagens'] = fonte
     dados['Fotos para conferir'] = fotos
@@ -421,7 +422,34 @@ def complemento(p, item, dados, texto):
     return patch
 
 
-def enriquecer(rows):
+def so_foto(p, item):
+    """O cartão usa foto, nome e link. Um anúncio exato dispensa os textos da IA."""
+    dados = {**detalhes(p,item),'Exato':True,'ID':p['id'],'Oferta':item['id']}
+    return {'Evidências':((p['Evidências'] or '')+'\n'+MARCA+json.dumps(dados,ensure_ascii=False)).strip(),
+            'Resultado':'Complemento automático pendente.','Status':2688}
+
+
+def acompanhar_site(rows):
+    """Leva ao Baserow o que foi publicado, removido ou restaurado no WordPress."""
+    situacao = api('http://integracao/situacao',{}) or {}
+    mudancas = []
+    for p in rows:
+        atual, site = (p['Status'] or {}).get('id'), situacao.get(str(p['id']))
+        novo = {'trash':2691,'publish':ofertas.PUBLICADO,'draft':2689}.get(site)
+        if not novo or novo == atual:
+            continue
+        # O que o operador arquivou à mão ou acabou de aprovar não é desfeito aqui.
+        if site != 'trash' and not (atual in (2689,ofertas.PUBLICADO) or p['Resultado'] == REMOVIDO):
+            continue
+        mudancas.append({'id':p['id'],'Status':novo,'Resultado':{'trash':REMOVIDO,'publish':'Publicado no site.'}.get(
+            site,'Rascunho no WordPress.')})
+    for i in range(0,len(mudancas),100):
+        tabela(PRODUTOS,'batch',{'items':mudancas[i:i+100]})
+    return situacao, len(mudancas)
+
+
+def enriquecer(rows, situacao):
+    rows = [p for p in rows if situacao.get(str(p['id'])) == 'draft']
     if not any((p['Status'] or {}).get('id') == 2689 and MARCA not in (p['Evidências'] or '') for p in rows):
         return 0
     itens = list(listar(ofertas.OFERTAS))
@@ -430,8 +458,11 @@ def enriquecer(rows):
         if not item:
             continue
         try:
-            dados = detalhes(p,item)
-            patch = complemento(p,item,dados,redigir(dados))
+            if item.get('Origem') == ofertas.EXATO:
+                patch = so_foto(p,item)
+            else:
+                dados = detalhes(p,item)
+                patch = complemento(p,item,dados,redigir(dados))
         except Exception as exc:
             patch = {'Status':REVISAR,'Resultado':'Confira o enriquecimento do rascunho: '+type(exc).__name__}
         if tabela(PRODUTOS,p['id']) == p and selecionada(p,listar(ofertas.OFERTAS)) == item:
@@ -442,6 +473,13 @@ def enriquecer(rows):
 
 def executar():
     rows = list(listar(PRODUTOS))
+    situacao, mudaram = {}, 0
+    try:
+        situacao, mudaram = acompanhar_site(rows)
+        if mudaram:
+            rows = list(listar(PRODUTOS))
+    except (OSError, ValueError, AttributeError) as exc:
+        print('Situação do site indisponível:',type(exc).__name__,flush=True)
     conhecidas, nomes = {}, {}
     for row in rows:
         if row['Produto']:
@@ -490,7 +528,7 @@ def executar():
         if feitas >= 3:
             break
     pesquisas = ofertas.sincronizar(rows, listar, tabela, os.environ)
-    return {'enriquecidos':enriquecer(rows), 'fontes':fontes, 'processadas':feitas, 'pesquisas':pesquisas}
+    return {'site':mudaram, 'enriquecidos':enriquecer(rows,situacao), 'fontes':fontes, 'processadas':feitas, 'pesquisas':pesquisas}
 
 
 class Handler(BaseHTTPRequestHandler):

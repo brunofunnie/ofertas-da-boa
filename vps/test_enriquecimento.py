@@ -55,5 +55,27 @@ class TestCuradoria(unittest.TestCase):
         with patch.object(coleta,'listar',return_value=[self.i]), patch.object(coleta,'detalhes',return_value={}), \
              patch.object(coleta,'redigir',return_value=dict(Resumo='Teste',Tag='')), \
              patch.object(coleta,'tabela',return_value=self.p|{'Descrição':'Editado'}) as table:
-            self.assertEqual(coleta.enriquecer([self.p]),0)
+            self.assertEqual(coleta.enriquecer([self.p],{'9':'draft'}),0)
             table.assert_called_once_with(coleta.PRODUTOS,9)
+
+    def test_anuncio_exato_so_leva_foto(self):
+        i = self.i|{'Origem':coleta.ofertas.EXATO}
+        with patch.object(coleta,'listar',return_value=[i]), patch.object(coleta,'tabela',return_value=self.p) as table, \
+             patch.object(coleta,'detalhes',return_value={'Produto':'X','Fotos para conferir':['f']}), \
+             patch.object(coleta,'redigir') as ia:
+            self.assertEqual(coleta.enriquecer([self.p],{'9':'publish'}),0)
+            self.assertEqual(coleta.enriquecer([self.p],{}),0)
+            table.assert_not_called()
+            self.assertEqual(coleta.enriquecer([self.p],{'9':'draft'}),1)
+            ia.assert_not_called()
+            self.assertIn('"Exato": true',table.call_args.args[2]['Evidências'])
+
+    def test_situacao_do_site(self):
+        def linha(i, status, resultado=''):
+            return {'id':i,'Status':{'id':status},'Resultado':resultado}
+        pub = coleta.ofertas.PUBLICADO
+        rows = [linha(1,2689),linha(2,pub),linha(3,2691,coleta.REMOVIDO),linha(4,2691,'manual'),linha(5,2688),linha(6,pub),linha(7,2690)]
+        site = {'1':'publish','2':'trash','3':'publish','4':'publish','5':'draft','6':'publish'}
+        with patch.object(coleta,'api',return_value=site), patch.object(coleta,'tabela') as table:
+            self.assertEqual(coleta.acompanhar_site(rows),(site,3))
+            self.assertEqual([(m['id'],m['Status']) for m in table.call_args.args[2]['items']],[(1,pub),(2,2691),(3,pub)])
