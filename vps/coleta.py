@@ -5,6 +5,7 @@ import os
 import re
 import time
 from concurrent.futures import ThreadPoolExecutor
+from decimal import Decimal, ROUND_HALF_UP
 from pathlib import Path
 from urllib.parse import urljoin
 from urllib.request import Request, build_opener
@@ -62,10 +63,14 @@ def coletar_barone(ultimo, origens):
     site({'acao':'leitura','ultimo':novos[-1] if novos else ultimo,'resultado':f'{total} produto(s) novo(s).'})
 
 
+def centavos(valor):
+    return int((Decimal(valor) * 100).to_integral_value(rounding=ROUND_HALF_UP))
+
+
 def conferir(item):
     chave = (item['id'], item['link'])
     try:
-        motivo, foto = ofertas.conferir_link(item['loja'], item['pagina'], item['link'], os.environ)
+        motivo, foto, valor = ofertas.conferir_link(item['loja'], item['pagina'], item['link'], os.environ)
         falhas.pop(chave, None)
     except Exception as exc:
         print('Link não conferido:', type(exc).__name__, flush=True)
@@ -73,14 +78,36 @@ def conferir(item):
         if falhas[chave] < TENTATIVAS:
             return
         del falhas[chave]
-        motivo, foto = 'Não consegui abrir este link agora. Confira de novo mais tarde.', ''
-    return {'acao':'conferido','id':item['id'],'link':item['link'],'pagina':item['pagina'],'motivo':motivo,'foto':foto}
+        motivo, foto, valor = 'Não consegui abrir este link agora. Confira de novo mais tarde.', '', None
+    resultado = {'acao':'conferido','id':item['id'],'link':item['link'],'pagina':item['pagina'],'motivo':motivo,'foto':foto}
+    if not motivo and valor is not None:
+        resultado['preco'] = centavos(valor)
+    return resultado
+
+
+def atualizar_preco(item):
+    chave = (item['id'], item['link'])
+    try:
+        motivo, _, valor = ofertas.conferir_link(item['loja'], item['pagina'], item['link'], os.environ)
+        falhas.pop(chave, None)
+    except Exception as exc:
+        print('Preço não coletado:', type(exc).__name__, flush=True)
+        falhas[chave] = falhas.get(chave, 0) + 1
+        if falhas[chave] < TENTATIVAS:
+            return
+        del falhas[chave]
+        motivo, valor = 'Não consegui ler o preço agora.', None
+    return {'acao':'preco','id':item['id'],'link':item['link'],'pagina':item['pagina'],
+            'preco': centavos(valor) if (not motivo and valor is not None) else None}
 
 
 def ciclo(ler_catalogo):
     fila = site()
     with ThreadPoolExecutor(6) as grupo:
         for resultado in grupo.map(conferir, fila['conferir'][:40]):
+            if resultado:
+                site(resultado)
+        for resultado in grupo.map(atualizar_preco, fila.get('precos', [])):
             if resultado:
                 site(resultado)
     if ler_catalogo:

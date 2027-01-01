@@ -1,2 +1,9 @@
 .env
 .serena/
+
+/.agents/skills/ofertas-da-boa/.venv/
+/.agents/skills/ofertas-da-boa/.ruff_cache/
+
+.DS_Store
+._*
+__pycache__/

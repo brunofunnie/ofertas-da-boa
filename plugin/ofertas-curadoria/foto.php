@@ -2,7 +2,7 @@
 defined('ABSPATH') || exit;
 
 function odb_foto_valida($url) {
-    return is_string($url) && preg_match('~^https://(?:http2\.mlstatic\.com|down-br\.img\.susercontent\.com)/[a-zA-Z0-9_@./-]+\.(?:webp|jpg|png|jpeg)$~D', $url);
+    return is_string($url) && preg_match('~^https://(?:http2\.mlstatic\.com|(?:[a-z0-9-]+\.)?img\.susercontent\.com|(?:[a-z0-9-]+\.)?aliexpress-media\.com|(?:[a-z0-9-]+\.)?alicdn\.com)/[a-zA-Z0-9_@./-]+\.(?:webp|jpg|png|jpeg)(?:\?[^"\'<> ]*)?$~Di', $url);
 }
 
 // Baixa, converte e anexa a capa. Devolve o ID ou o motivo da falha.

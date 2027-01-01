@@ -7,7 +7,7 @@ import time
 import unicodedata
 from decimal import Decimal
 from urllib.error import HTTPError
-from urllib.parse import parse_qs, urlencode, urlsplit, unquote
+from urllib.parse import parse_qs, urlencode, urlsplit, unquote, urljoin
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 ML, SHOPEE, ALI = 'Mercado Livre', 'Shopee', 'AliExpress'
@@ -121,6 +121,103 @@ def ids_loja(url):
     return match and match.groups()
 
 
+def preco_texto(texto):
+    if texto is None:
+        return None
+    t = str(texto).strip()
+    if not t:
+        return None
+    m = re.search(r'R\$\s*([\d.]+(?:,\d{1,2})?)', t, re.I) or re.search(r'BRL\s*([\d.]+(?:,\d{1,2})?)', t, re.I)
+    if m:
+        raw = m.group(1)
+    elif re.fullmatch(r'\d+(?:[.,]\d{1,2})?', t):
+        raw = t
+    else:
+        return None
+    if ',' in raw:
+        raw = raw.replace('.', '').replace(',', '.')
+    elif re.fullmatch(r'\d{1,3}(?:\.\d{3})+', raw):
+        raw = raw.replace('.', '')
+    try:
+        return Decimal(raw)
+    except Exception:
+        return None
+
+
+def preco_jsonld(meta):
+    pilha = list((meta or {}).get('jsonLd') or [])
+    while pilha:
+        item = pilha.pop()
+        if isinstance(item, list):
+            pilha.extend(item)
+            continue
+        if not isinstance(item, dict):
+            continue
+        ofertas = item.get('offers')
+        if isinstance(ofertas, list):
+            ofertas = ofertas[0] if ofertas else None
+        if isinstance(ofertas, dict):
+            moeda = str(ofertas.get('priceCurrency') or '').upper()
+            if moeda in ('', 'BRL'):
+                for chave in ('price', 'lowPrice'):
+                    valor = preco_texto(ofertas.get(chave))
+                    if valor is not None:
+                        return valor
+        for valor in item.values():
+            if isinstance(valor, (dict, list)):
+                pilha.append(valor)
+    return None
+
+
+def destaque_generico(loja, pagina, link, config):
+    """Lê imagem, título e preço expostos na página de outras lojas."""
+    seletores = {
+        'meta_imagem':{'selector':'meta[property="og:image"], meta[name="twitter:image"], meta[itemprop="image"]','attr':'content'},
+        'precos_meta':{'selector':'meta[property="product:price:amount"], meta[property="og:price:amount"], meta[itemprop="price"]','attr':'content','all':True},
+        'precos':{'selector':'[itemprop="price"], [class*="price-current"], [class*="product-price"], [class*="ProductPrice"], .poly-price__current .andes-money-amount','all':True},
+    }
+    d = ler_pagina(pagina, config, seletores)
+    if d.get('statusCode') != 200:
+        return
+    final = d.get('finalUrl') or pagina or link
+    if not dominio_valido(final, loja) and not dominio_valido(pagina or '', loja):
+        return
+    meta = d.get('metadata') or {}
+    og = meta.get('openGraph') or {}
+    tw = meta.get('twitter') or {}
+    extra = d.get('extracted') or {}
+
+    def primeiro(valor):
+        if isinstance(valor, list):
+            return valor[0] if valor else ''
+        return valor or ''
+
+    titulo = og.get('title') or tw.get('title') or meta.get('title') or ''
+    imagem = primeiro(extra.get('meta_imagem')) or og.get('image') or tw.get('image') or ''
+    if isinstance(imagem, list):
+        imagem = imagem[0] if imagem else ''
+    if isinstance(imagem, dict):
+        imagem = imagem.get('content') or imagem.get('url') or ''
+    if isinstance(imagem, str):
+        imagem = imagem.strip()
+        if imagem.startswith('//'):
+            imagem = 'https:' + imagem
+        elif imagem and not imagem.startswith('http'):
+            imagem = urljoin(final, imagem)
+    else:
+        imagem = ''
+    preco = None
+    for valor in [*(extra.get('precos_meta') or []), *(extra.get('precos') or [])]:
+        if isinstance(valor, dict):
+            valor = valor.get('content') or valor.get('text') or ''
+        preco = preco_texto(valor)
+        if preco is not None:
+            break
+    if preco is None:
+        preco = preco_jsonld(meta)
+    return {'valor':preco, 'foto':imagem, 'titulo':titulo, 'pagina':pagina}
+
+
 def anuncio_exato(link, config):
     """Página do anúncio indicado por um link curto. Nunca aproveita o link de outro afiliado."""
     if dominio_valido(link,ML):
@@ -197,15 +294,22 @@ def converter(oferta, config):
 
 
 def conferir_link(loja, pagina, link, config):
-    """Abre o link e devolve o motivo da recusa e a foto do anúncio."""
+    """Abre o link e devolve o motivo da recusa, a foto e o preço do anúncio (em reais)."""
     if loja != ML:
         if link == pagina or not dominio_valido(link,loja):
-            return 'Use o link gerado na sua conta de afiliado.', ''
-        return ('' if ids_loja(pagina) and ids_loja(anuncio_exato(link,config)) == ids_loja(pagina)
-                else 'O link não abre o anúncio desta linha.'), ''
+            return 'Use o link gerado na sua conta de afiliado.', '', None
+        if not (ids_loja(pagina) and ids_loja(anuncio_exato(link,config)) == ids_loja(pagina)):
+            return 'O link não abre o anúncio desta linha.', '', None
+        try:
+            d = destaque_generico(loja, pagina, link, config)
+        except Exception:
+            d = None
+        if not d:
+            return '', '', None
+        return '', d.get('foto') or '', d.get('valor')
     destaque = destaque_ml(link,pagina,config)
     if not destaque:
-        return 'O link não abre o anúncio desta linha.', ''
+        return 'O link não abre o anúncio desta linha.', '', None
     if destaque['etiqueta'] != ETIQUETA_ML:
-        return 'A etiqueta do link não é '+ETIQUETA_ML+'.', ''
-    return '', destaque['foto']
+        return 'A etiqueta do link não é '+ETIQUETA_ML+'.', '', None
+    return '', destaque['foto'], destaque.get('valor')

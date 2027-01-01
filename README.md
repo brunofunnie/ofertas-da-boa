@@ -11,7 +11,9 @@ Vitrine WordPress com MySQL 8.4. O Docker Compose mantém dois volumes, um para 
 
 ## Catálogo
 
-A vitrine é uma lista de cartões com foto, nome e um botão para a loja. Não há página de detalhes: o endereço de um produto leva à página inicial. Em Produtos → Adicionar produto, preencha o título, a categoria e a foto de capa. Na barra lateral do Gutenberg, em Produto → Detalhes da vitrine, informe a loja e o link de afiliado e, se quiser, escolha Mais fotos. Com duas ou mais fotos, o cartão vira um carrossel, que gira com o mouse em cima e tem setas. O botão mostra a logo do Mercado Livre, da Shopee ou do AliExpress conforme o domínio do link. Outras lojas aparecem pelo nome. Use tags de produto para as seleções como “Para presentear”. As categorias com produtos aparecem no menu, com foto automática. Use Rascunho para preparar uma oferta antes de publicar.
+A vitrine é uma lista de cartões com foto, nome e um botão para a loja. Não há página de detalhes: o endereço de um produto leva à página inicial. Em Produtos → Adicionar produto, preencha o título, a categoria e a foto de capa. Na barra lateral do Gutenberg, em Produto → Detalhes da vitrine, informe a loja e o link de afiliado e, se quiser, escolha Mais fotos. Com duas ou mais fotos, o cartão vira um carrossel, que gira com o mouse em cima e tem setas. O botão mostra a logo do Mercado Livre, da Shopee ou do AliExpress conforme o domínio do link. Outras lojas aparecem pelo nome. Use tags de produto para as seleções como “Para presentear”. As categorias com produtos aparecem no menu, com foto automática. Use Rascunho para preparar uma oferta antes de publicar. Ao rolar a página, os próximos produtos carregam sozinhos, de 24 em 24.
+
+Cada produto tem um código curto e fixo, mostrado na coluna Código de Todos os produtos e de Links pendentes. Por padrão é o número sequencial com cinco dígitos (00001); dá para trocar por uma palavra curta, toda junta, como laranja12. O contador não reaproveita números, e o código não pode repetir o de outro produto. A busca do site e do painel aceita várias palavras, procura pelo código e tolera pequenos erros de digitação.
 
 Para parar, use `docker compose stop`. Para iniciar novamente, use `docker compose up -d`. O conteúdo cadastrado fica nos volumes locais e precisa de backup separado do tema.
 
@@ -23,11 +25,15 @@ O bloco Cartão do produto monta as fotos, o nome e os botões das lojas. As alt
 
 ## Publicação
 
-O domínio ofertasdaboa.com.br e o www usam o destino HTTP ofertas-vitrine-gateway na porta 80 da rede compartilhada. O www redireciona para o domínio principal. A administração fica em https://vitrine.ofertasdaboa.com.br/wp-admin/ atrás do Cloudflare Access. Mantenha os links permanentes no formato simples para as rotas públicas do gateway. No domínio público apenas a raiz e os recursos estáticos permitidos são servidos. Ao alterar gateway.conf, valide e recarregue o nginx do gateway.
+O domínio ofertasdaboa.com.br e o www usam o destino HTTP ofertas-vitrine-gateway na porta 80 da rede compartilhada. O www redireciona para o domínio principal. A administração fica em https://painel.ofertasdaboa.com.br/wp-admin/ atrás do Cloudflare Access. Mantenha os links permanentes no formato simples para as rotas públicas do gateway. No domínio público apenas a raiz e os recursos estáticos permitidos são servidos. Ao alterar gateway.conf, valide e recarregue o nginx do gateway.
 
 Os exemplos são identificados pelo nome de loja “Mercado Livre (busca de exemplo)” e levam a buscas sem comissão. Antes do lançamento comercial, substitua os exemplos por produtos revisados e reveja a visibilidade nos mecanismos de pesquisa em Configurações → Leitura.
 
 A stack ofertas-vitrine pertence ao Dockhand do ambiente bart. O manifesto no volume do Dockhand é o `vps/compose.yaml` com os caminhos absolutos de /opt/ofertas-vitrine, onde ficam o tema, o plugin, o coletor e gateway.conf.
+
+## E-mails do WordPress
+
+Para enviar pelo Resend, defina `RESEND_API_KEY` e `RESEND_FROM_EMAIL` no `.env` do Compose. Use um remetente de um domínio verificado no Resend. Em produção, monte `/opt/ofertas-vitrine/plugin/mu-plugins/ofertas-resend.php` no caminho indicado pelo manifesto da stack. Recrie o contêiner do WordPress após alterar a configuração. Com a chave e o remetente configurados, o WordPress usa o SMTP do Resend na porta 465 com TLS.
 
 ## Links pendentes
 
@@ -40,6 +46,12 @@ O plugin `plugin/ofertas-curadoria/` adiciona Produtos → Links pendentes ao pa
 5. Os aceitos aparecem em Prontos para publicar. Só produtos com foto podem ser publicados.
 
 O aviso “Este produto não cumpre com os requisitos do Programa”, colado no lugar do link, ou o botão Anúncio pausado descartam aquele anúncio. Se houver outra loja para o mesmo produto, ela assume o lugar. Sem alternativa, o produto vai para Sem anúncio disponível, onde é possível informar outro endereço. Excluir manda para a lixeira, e o mesmo item do catálogo não volta a ser coletado.
+
+## Selos de preço
+
+Em Produtos → Selos de preço, defina faixas de preço com nome, cor e ícone. O valor de cima não entra na faixa: um produto de R$ 100,00 fica na faixa seguinte. O site público não mostra o preço, apenas o selo no cartão. As faixas viram filtros no cabeçalho da vitrine pelo endereço `?selo=slug-da-faixa`, que se combina com categoria e busca.
+
+O coletor lê o preço dos links do Mercado Livre e atualiza a cada 12 horas os produtos publicados, seis por rodada. Cada produto guarda o valor em `_odb_preco_centavos` para o filtro e os detalhes em `_odb_preco`. Produtos sem preço coletado não mostram selo e ficam fora dos filtros de preço.
 
 ## Coletor
 
@@ -60,7 +72,7 @@ Depois da aprovação, preencha ML_APP_ID, ML_SECRET e ML_ATIVO=sim em /opt/ofer
 
 ## Remover um produto
 
-Entre em https://vitrine.ofertasdaboa.com.br com uma conta que possa excluir produtos. Cada cartão mostra o botão Remover, que envia o produto para a lixeira do WordPress na hora e oferece Desfazer. O domínio público descarta cookies e nunca mostra o botão.
+Entre em https://painel.ofertasdaboa.com.br com uma conta que possa excluir produtos. Cada cartão mostra o botão Remover, que envia o produto para a lixeira do WordPress na hora e oferece Desfazer. O domínio público descarta cookies e nunca mostra o botão.
 
 Para vídeo local autorizado, `python3 vps/quadros.py video.mp4 pasta-nova` gera até cinco quadros dos primeiros dois minutos. Requer ffmpeg e ffprobe.
 

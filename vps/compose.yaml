@@ -9,14 +9,17 @@ x-wordpress: &wordpress
     WORDPRESS_DB_USER: ofertas
     WORDPRESS_DB_NAME: ofertas
     WORDPRESS_DB_PASSWORD: ${MYSQL_PASSWORD:?}
+    RESEND_API_KEY: ${RESEND_API_KEY:-}
+    RESEND_FROM_EMAIL: ${RESEND_FROM_EMAIL:-}
     WORDPRESS_CONFIG_EXTRA: |
       define('DISALLOW_FILE_EDIT', true);
-      define('WP_HOME', 'https://vitrine.ofertasdaboa.com.br');
-      define('WP_SITEURL', 'https://vitrine.ofertasdaboa.com.br');
+      define('WP_HOME', 'https://painel.ofertasdaboa.com.br');
+      define('WP_SITEURL', 'https://painel.ofertasdaboa.com.br');
   volumes:
     - wordpress:/var/www/html
     - ${THEME_DIR:-../tema}:/var/www/html/wp-content/themes/ofertas:ro
     - ${PLUGIN_DIR:-../plugin/ofertas-curadoria}:/var/www/html/wp-content/plugins/ofertas-curadoria:ro
+    - ${RESEND_PLUGIN_FILE:-../plugin/mu-plugins/ofertas-resend.php}:/var/www/html/wp-content/mu-plugins/ofertas-resend.php:ro
   networks: [site]
 services:
   gateway:

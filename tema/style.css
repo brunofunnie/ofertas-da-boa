@@ -17,11 +17,11 @@ a:hover {text-decoration:underline}
 .wp-site-blocks .lateral {position:fixed;inset:var(--wp-admin--admin-bar--height,0px) auto 0 0;width:var(--rail);overflow:auto;z-index:3;box-sizing:border-box;padding:36px 20px;display:flex;flex-direction:column;gap:30px}
 .lateral .marca {display:block;padding:0 8px 30px;border-bottom:1px solid #ffffff42}
 .marca img {display:block;width:100%;height:auto;max-width:250px;margin:auto}
-.lateral nav {margin:0 0 12px;display:grid;gap:10px}
+.lateral nav {margin:0 0 12px;display:grid;gap:8px}
 .lateral strong {font-size:14px;letter-spacing:2px;text-transform:uppercase;color:var(--peach);margin:4px 16px 10px}
-.lateral nav a {display:flex;gap:15px;align-items:center;padding:8px 14px;min-height:42px;font-weight:650;letter-spacing:-.35px;font-size:clamp(16px,1.25vw,18px);border-radius:16px}
+.lateral nav a {display:flex;gap:12px;align-items:center;padding:6px 12px;min-height:38px;font-weight:600;letter-spacing:-.35px;font-size:clamp(15px,1.15vw,16.5px);border-radius:14px}
 .lateral nav a:is(:hover,[aria-current]) {background:var(--paper);color:var(--red);text-decoration:none}
-.lateral nav img {width:42px;height:42px;border-radius:50%;object-fit:cover}
+.lateral nav img {width:36px;height:36px;border-radius:50%;object-fit:cover}
 .lateral i {width:12px;height:12px;border-radius:3px;background:currentColor;box-shadow:15px 0,0 15px,15px 15px;margin:-15px 22px 0 8px}
 .lateral .explicacao {margin:auto 4px 0;background:#931d13;border-radius:24px;padding:24px;font-size:16px;line-height:1.4}
 .explicacao h2 {font-size:23px}
@@ -93,6 +93,10 @@ summary::-webkit-details-marker {display:none}
 .ampliar {display:block;min-width:0;min-height:0;height:100%;padding:0;border:0;background:none;cursor:zoom-in;scroll-snap-align:start;scroll-snap-stop:always}
 .ampliar:focus-visible {outline:3px solid var(--red);outline-offset:-3px}
 .ampliada {box-sizing:border-box;width:min(1040px,calc(100vw - 32px));max-width:none;max-height:calc(100dvh - 32px);margin:auto;padding:20px;border:0;border-radius:24px;background:white;color:inherit;overflow:auto}
+.ampliada:focus,.ampliada:focus-visible {outline:none}
+.ampliada .fechar,.ampliada .passo {-webkit-tap-highlight-color:transparent}
+.ampliada .fechar:focus,.ampliada .passo:focus {outline:none}
+.ampliada .fechar:focus-visible,.ampliada .passo:focus-visible {outline:3px solid var(--red);outline-offset:2px}
 .ampliada[open] {display:grid;grid-template:minmax(0,1fr) auto / 84px minmax(0,1fr);gap:16px}
 .ampliada.unica {grid-template-columns:minmax(0,1fr)}
 .ampliada.unica .miniaturas,.ampliada.unica .passo {display:none}
@@ -132,8 +136,12 @@ summary::-webkit-details-marker {display:none}
 .pontos:not(:has(.ativo)) i:first-child,.pontos .ativo {background:white}
 .demo {position:absolute;left:8px;top:8px;background:#fff4e8;color:#752213;border-radius:16px;padding:3px 10px;font-size:12px;font-weight:700;pointer-events:none}
 .card h3 {margin:0;padding:0 8px;font-size:clamp(18px,1.4vw,22px);letter-spacing:-.03em;line-height:1.2;overflow-wrap:anywhere}
+.selos {display:flex;flex-wrap:wrap;gap:6px;padding:0 8px;margin:-2px 0 0}
+.selo {display:inline-flex;align-items:center;gap:5px;padding:5px 11px;border-radius:30px;font-size:13px;font-weight:750;line-height:1.1;white-space:nowrap;max-width:100%}
+.selo-icone {font-size:14px;line-height:1}
+.selo-icone:empty {display:none}
 .loja {display:flex;align-items:center;gap:10px;min-height:46px;padding:5px 16px 5px 6px;box-sizing:border-box;border-radius:40px;background:var(--red);color:white;font-weight:700;font-size:16px;line-height:1.15}
-.card h3+.loja {margin-top:auto}
+.card h3+.loja,.card .selos+.loja {margin-top:auto}
 .loja:hover {background:#931d13;text-decoration:none}
 .loja img {width:22px;height:22px;padding:6px;border-radius:50%;background:white;object-fit:contain;flex:none}
 .loja span:first-child {padding-left:12px}
@@ -144,7 +152,54 @@ summary::-webkit-details-marker {display:none}
  .card {padding:7px 7px 9px;border-radius:16px;gap:9px}
  .fotos {border-radius:12px}
  .card h3 {font-size:16px;padding:0 4px}
+ .card .selos {padding:0 4px}
+ .selo {font-size:12px;padding:4px 9px;gap:4px}
  .loja {font-size:13px;gap:7px;padding-right:10px;min-height:42px}
  .loja img {width:19px;height:19px;padding:5px}
  .seta {width:32px;height:32px;margin-top:-16px}
+}
+
+/* Convite para digitar o código do produto */
+body:has(.origem-convite[open]) {overflow:hidden}
+.origem-convite {position:fixed;inset:0;margin:auto;box-sizing:border-box;width:min(440px,calc(100vw - 28px));height:fit-content;max-height:calc(100dvh - 28px);padding:clamp(24px,5vw,36px);border:0;border-radius:28px;background:white;color:#311914;box-shadow:0 18px 60px #31191466;overflow:auto;font-family:inherit;font-size:16px;line-height:1.5}
+.origem-convite::before {content:"";display:block;width:42px;height:42px;margin:0 0 16px;background:#ffcb48;clip-path:polygon(50% 0,61% 30%,70% 39%,100% 50%,70% 61%,61% 70%,50% 100%,39% 70%,30% 61%,0 50%,30% 39%,39% 30%)}
+.origem-convite[open] {animation:origem-abre .22s ease-out}
+.origem-convite::backdrop {background:#311914b3}
+@keyframes origem-abre {from {opacity:0;transform:translateY(10px) scale(.98)} to {opacity:1;transform:none}}
+.origem-convite .origem-fechar {top:16px;right:16px;background:var(--paper);color:var(--red)}
+.origem-selo {display:inline-flex;max-width:100%;margin:0 0 14px;padding:5px 13px;border-radius:40px;background:var(--peach);color:var(--red);font-size:13px;font-weight:750;overflow-wrap:anywhere}
+.origem-convite h2 {margin:0;color:#311914;font-size:clamp(26px,5vw,34px);font-weight:850;line-height:1.08;letter-spacing:-.045em}
+.origem-texto {margin:14px 0 22px;color:#523a31;line-height:1.5}
+.origem-form label {display:block;margin:0 0 8px;color:#311914;font-size:14px;font-weight:750}
+.origem-form input {box-sizing:border-box;width:100%;min-height:58px;padding:10px 16px;border:2px solid transparent;border-radius:18px;background:var(--paper);color:#311914;font:inherit;font-size:clamp(19px,4vw,22px);font-weight:700;text-align:center;letter-spacing:.02em}
+.origem-form input::placeholder {color:#927b71;font-weight:600;letter-spacing:0}
+.origem-form input:focus-visible {outline:none;border-color:var(--red);background:white;box-shadow:0 0 0 4px #b5251822}
+.origem-form input[aria-invalid=true] {border-color:var(--red);background:#fff}
+.origem-erro {margin:8px 0 0;color:#b32d2e;font-size:13px;font-weight:650;text-align:center}
+.origem-form button[type=submit] {width:100%;min-height:54px;margin-top:14px;display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:8px 22px;border:0;border-radius:40px;background:var(--red);color:white;font:inherit;font-size:17px;font-weight:750;cursor:pointer;transition:background .15s}
+.origem-form button[type=submit]:hover {background:#931d13}
+.origem-form button[type=submit]:focus-visible {outline:3px solid #ffcb48;outline-offset:2px}
+.origem-form button[type=submit]:disabled {opacity:.75;cursor:wait}
+.origem-dica {margin:14px 0 0;color:#735f58;font-size:12.5px;line-height:1.45;text-align:center}
+.origem-depois {display:block;width:100%;margin:14px 0 0;padding:8px;border:0;background:none;color:#735f58;font:inherit;font-size:14px;font-weight:650;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+.origem-depois:hover {color:var(--red)}
+.origem-depois:focus-visible {outline:3px solid #ffcb48;outline-offset:2px;border-radius:10px}
+@media(max-width:420px) {
+ .origem-convite {padding:24px 20px 22px;border-radius:22px}
+ .origem-convite::before {width:36px;height:36px;margin-bottom:12px}
+ .origem-texto {margin:12px 0 18px}
+}
+@media(prefers-reduced-motion:reduce) {.origem-convite[open] {animation:none}}
+
+/* Filtros por faixa de preço no cabeçalho */
+.topo-selos.wp-block-group {margin:14px 0 0}
+.odb-selos {display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.odb-selos-rotulo {font-size:14px;font-weight:700;color:#735f58;margin-right:2px}
+.odb-selo-filtro {display:inline-flex;border-radius:30px;text-decoration:none}
+.odb-selo-filtro:hover {text-decoration:none;filter:brightness(.94)}
+.odb-selo-filtro:focus-visible,.odb-selo-filtro[aria-current] {outline:3px solid #311914;outline-offset:2px;border-radius:30px}
+.odb-selos-limpar {font-size:13px;font-weight:700;color:var(--red);margin-left:2px}
+@media(max-width:700px) {
+ .odb-selos {flex-wrap:nowrap;overflow:auto;white-space:nowrap;padding-bottom:2px;scrollbar-width:thin}
+ .odb-selos-rotulo {display:none}
 }

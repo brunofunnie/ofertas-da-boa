@@ -5,10 +5,13 @@ x-wordpress: &wordpress
     WORDPRESS_DB_USER: ofertas
     WORDPRESS_DB_NAME: ofertas
     WORDPRESS_DB_PASSWORD: ${MYSQL_PASSWORD:?}
+    RESEND_API_KEY: ${RESEND_API_KEY:-}
+    RESEND_FROM_EMAIL: ${RESEND_FROM_EMAIL:-}
   volumes:
     - wordpress:/var/www/html
     - ./tema:/var/www/html/wp-content/themes/ofertas:ro
     - ./plugin/ofertas-curadoria:/var/www/html/wp-content/plugins/ofertas-curadoria:ro
+    - ./plugin/mu-plugins/ofertas-resend.php:/var/www/html/wp-content/mu-plugins/ofertas-resend.php:ro
 services:
   mysql:
     image: mysql:8.4

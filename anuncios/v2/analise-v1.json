@@ -1,0 +1,461 @@
+{
+  "version": 4,
+  "source": {
+    "path": "01-impressora.mp4",
+    "sha256": "c41e331cd83313f755a5143e4dfbd326440edf7ff5f39ff95b1ea3b06c0e64f1",
+    "duration": 15.208,
+    "size": [
+      1080,
+      1920
+    ],
+    "fps": 24.0
+  },
+  "rounds": 1,
+  "shots_estimate": {
+    "answer": 7,
+    "range": [
+      7,
+      7
+    ]
+  },
+  "shots": 8,
+  "cuts": [
+    {
+      "t": 2.792,
+      "frame": 67,
+      "kind": "cut",
+      "span": [
+        2.792,
+        2.792
+      ],
+      "p": 1.0,
+      "by": "survey",
+      "round": 1
+    },
+    {
+      "t": 4.292,
+      "frame": 103,
+      "kind": "cut",
+      "span": [
+        4.292,
+        4.292
+      ],
+      "p": 1.0,
+      "by": "survey",
+      "round": 1
+    },
+    {
+      "t": 6.167,
+      "frame": 148,
+      "kind": "cut",
+      "span": [
+        6.167,
+        6.167
+      ],
+      "p": 1.0,
+      "by": "survey",
+      "round": 1
+    },
+    {
+      "t": 7.042,
+      "frame": 169,
+      "kind": "cut",
+      "span": [
+        7.042,
+        7.042
+      ],
+      "p": 1.0,
+      "by": "survey",
+      "round": 1
+    },
+    {
+      "t": 7.667,
+      "frame": 184,
+      "kind": "cut",
+      "span": [
+        7.667,
+        7.667
+      ],
+      "p": 0.419,
+      "by": "tool"
+    },
+    {
+      "t": 9.375,
+      "frame": 225,
+      "kind": "cut",
+      "span": [
+        9.375,
+        9.375
+      ],
+      "p": 1.0,
+      "by": "survey",
+      "round": 1
+    },
+    {
+      "t": 12.167,
+      "frame": 292,
+      "kind": "cut",
+      "span": [
+        12.167,
+        12.167
+      ],
+      "p": 1.0,
+      "by": "survey",
+      "round": 1
+    }
+  ],
+  "busy": [],
+  "rhythm": {
+    "shot_lengths": [
+      2.792,
+      1.5,
+      1.875,
+      0.875,
+      0.625,
+      1.708,
+      2.792,
+      3.041
+    ],
+    "mean_shot_s": 1.901,
+    "cuts_per_min": 27.6,
+    "change_step_s": 0.25,
+    "change": [
+      0.04,
+      0.04,
+      0.04,
+      0.04,
+      0.05,
+      0.03,
+      0.05,
+      0.04,
+      0.04,
+      0.03,
+      0.04,
+      0.4,
+      0.02,
+      0.02,
+      0.02,
+      0.03,
+      0.02,
+      0.42,
+      0.01,
+      0.01,
+      0.01,
+      0.02,
+      0.0,
+      0.0,
+      0.43,
+      0.02,
+      0.02,
+      0.02,
+      0.02,
+      0.02,
+      0.42,
+      0.06,
+      0.06,
+      0.04,
+      0.05,
+      0.05,
+      0.04,
+      0.42,
+      0.02,
+      0.01,
+      0.02,
+      0.01,
+      0.02,
+      0.02,
+      0.02,
+      0.02,
+      0.02,
+      0.01,
+      0.17,
+      0.03,
+      0.01,
+      0.01,
+      0.01,
+      0.01,
+      0.02,
+      0.01,
+      0.01,
+      0.02,
+      0.01,
+      0.01,
+      0.01
+    ]
+  },
+  "keyframes": {
+    "1": [
+      {
+        "frame": 0,
+        "role": "first",
+        "by": "tool",
+        "t": 0.0
+      },
+      {
+        "frame": 12,
+        "role": "change",
+        "by": "tool",
+        "t": 0.5
+      },
+      {
+        "frame": 24,
+        "role": "change",
+        "by": "tool",
+        "t": 1.0
+      },
+      {
+        "frame": 36,
+        "role": "change",
+        "by": "tool",
+        "t": 1.5
+      },
+      {
+        "frame": 48,
+        "role": "change",
+        "by": "tool",
+        "t": 2.0
+      },
+      {
+        "frame": 60,
+        "role": "change",
+        "by": "tool",
+        "t": 2.5
+      },
+      {
+        "frame": 65,
+        "role": "change",
+        "by": "tool",
+        "t": 2.708
+      },
+      {
+        "frame": 66,
+        "role": "last",
+        "by": "tool",
+        "t": 2.75
+      }
+    ],
+    "2": [
+      {
+        "frame": 67,
+        "role": "first",
+        "by": "tool",
+        "t": 2.792
+      },
+      {
+        "frame": 70,
+        "role": "change",
+        "by": "tool",
+        "t": 2.917
+      },
+      {
+        "frame": 102,
+        "role": "last",
+        "by": "tool",
+        "t": 4.25
+      }
+    ],
+    "3": [
+      {
+        "frame": 103,
+        "role": "first",
+        "by": "tool",
+        "t": 4.292
+      },
+      {
+        "frame": 108,
+        "role": "change",
+        "by": "tool",
+        "t": 4.5
+      },
+      {
+        "frame": 111,
+        "role": "change",
+        "by": "tool",
+        "t": 4.625
+      },
+      {
+        "frame": 113,
+        "role": "change",
+        "by": "tool",
+        "t": 4.708
+      },
+      {
+        "frame": 115,
+        "role": "change",
+        "by": "tool",
+        "t": 4.792
+      },
+      {
+        "frame": 119,
+        "role": "change",
+        "by": "tool",
+        "t": 4.958
+      },
+      {
+        "frame": 121,
+        "role": "change",
+        "by": "tool",
+        "t": 5.042
+      },
+      {
+        "frame": 123,
+        "role": "change",
+        "by": "tool",
+        "t": 5.125
+      },
+      {
+        "frame": 125,
+        "role": "change",
+        "by": "tool",
+        "t": 5.208
+      },
+      {
+        "frame": 130,
+        "role": "change",
+        "by": "tool",
+        "t": 5.417
+      },
+      {
+        "frame": 147,
+        "role": "last",
+        "by": "tool",
+        "t": 6.125
+      }
+    ],
+    "4": [
+      {
+        "frame": 148,
+        "role": "first",
+        "by": "tool",
+        "t": 6.167
+      },
+      {
+        "frame": 152,
+        "role": "change",
+        "by": "tool",
+        "t": 6.333
+      },
+      {
+        "frame": 168,
+        "role": "last",
+        "by": "tool",
+        "t": 7.0
+      }
+    ],
+    "5": [
+      {
+        "frame": 169,
+        "role": "first",
+        "by": "tool",
+        "t": 7.042
+      }
+    ],
+    "6": [
+      {
+        "frame": 184,
+        "role": "first",
+        "by": "tool",
+        "t": 7.667
+      },
+      {
+        "frame": 196,
+        "role": "change",
+        "by": "tool",
+        "t": 8.167
+      },
+      {
+        "frame": 208,
+        "role": "change",
+        "by": "tool",
+        "t": 8.667
+      },
+      {
+        "frame": 223,
+        "role": "change",
+        "by": "tool",
+        "t": 9.292
+      },
+      {
+        "frame": 224,
+        "role": "last",
+        "by": "tool",
+        "t": 9.333
+      }
+    ],
+    "7": [
+      {
+        "frame": 225,
+        "role": "first",
+        "by": "tool",
+        "t": 9.375
+      },
+      {
+        "frame": 228,
+        "role": "change",
+        "by": "tool",
+        "t": 9.5
+      },
+      {
+        "frame": 252,
+        "role": "change",
+        "by": "tool",
+        "t": 10.5
+      },
+      {
+        "frame": 256,
+        "role": "change",
+        "by": "tool",
+        "t": 10.667
+      },
+      {
+        "frame": 291,
+        "role": "last",
+        "by": "tool",
+        "t": 12.125
+      }
+    ],
+    "8": [
+      {
+        "frame": 292,
+        "role": "first",
+        "by": "tool",
+        "t": 12.167
+      },
+      {
+        "frame": 296,
+        "role": "change",
+        "by": "tool",
+        "t": 12.333
+      },
+      {
+        "frame": 364,
+        "role": "last",
+        "by": "tool",
+        "t": 15.167
+      }
+    ]
+  },
+  "looks": [
+    {
+      "span": [
+        0.0,
+        15.208
+      ],
+      "answer": "code_render",
+      "p": {
+        "code_render": 0.99
+      },
+      "by": "",
+      "shots": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8
+      ]
+    }
+  ]
+}

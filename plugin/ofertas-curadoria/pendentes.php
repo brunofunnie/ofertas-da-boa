@@ -105,6 +105,7 @@ function odb_novo_pendente($origem, $nome, $anuncios, $categoria = '') {
     if ($categoria && ($termo = term_exists($categoria, 'category') ?: wp_insert_term($categoria, 'category')) && !is_wp_error($termo)) {
         wp_set_post_categories($id, [(int) $termo['term_id']]);
     }
+    if (function_exists('odb_auto_categorizar')) odb_auto_categorizar($id, $nome);
     // A lista guarda também o que foi excluído, para o mesmo item não voltar.
     $origens[] = $origem;
     update_option('odb_origens', $origens, false);

@@ -1,0 +1,19 @@
+1
+00:00:00,080 --> 00:00:01,440
+Aqui no Ofertas da Boa,
+
+2
+00:00:01,480 --> 00:00:03,760
+só entram os melhores achados.
+
+3
+00:00:04,008 --> 00:00:05,235
+A gente escolhe a dedo
+
+4
+00:00:05,275 --> 00:00:06,835
+e te mostra como funciona,
+
+5
+00:00:06,875 --> 00:00:08,675
+pra você comprar sem surpresa.

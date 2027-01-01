@@ -62,5 +62,6 @@ add_action('enqueue_block_editor_assets', function () {
 });
 
 require_once __DIR__.'/catalogo.php';
+require_once __DIR__.'/boas-vindas.php';
 require_once __DIR__.'/remover.php';
 require_once __DIR__.'/cartao.php';

@@ -22,7 +22,45 @@ function odb_coleta_fila() {
             $fila[] = ['id'=>$p->ID, 'loja'=>$a[0], 'pagina'=>$a[1], 'link'=>$link];
         }
     }
-    return ['conferir'=>$fila, 'barone'=>(int) get_option('odb_barone_ultimo'), 'origens'=>array_values((array) get_option('odb_origens', []))];
+    $agora = time();
+    $precos = [];
+    global $wpdb;
+    $ids = $wpdb->get_col("SELECT DISTINCT p.ID FROM {$wpdb->posts} p
+        JOIN {$wpdb->postmeta} m ON m.post_id = p.ID AND m.meta_key = '_vitrine_ofertas'
+        WHERE p.post_type = 'post' AND p.post_status = 'publish' ORDER BY p.ID ASC");
+    foreach ($ids as $id) {
+        $id = (int) $id;
+        $link = '';
+        $loja = '';
+        foreach ((array) get_post_meta($id, '_vitrine_ofertas', true) as $o) {
+            if (!empty($o[1])) { $loja = (string) ($o[0] ?? ''); $link = (string) $o[1]; break; }
+        }
+        if ($link === '') continue;
+        $revisao = get_post_meta($id, '_odb_revisao', true);
+        $pagina = is_array($revisao) ? (string) ($revisao['anuncio'] ?? $revisao['fonte'] ?? '') : '';
+        if ($pagina === '') {
+            foreach ((array) get_post_meta($id, '_odb_anuncios', true) as $anuncio) {
+                if (!empty($anuncio[1])) { $pagina = (string) $anuncio[1]; break; }
+            }
+        }
+        if ($pagina === '') continue;
+        $preco = get_post_meta($id, ODB_PRECO_META, true);
+        $hora = is_array($preco) ? (int) ($preco['hora'] ?? 0) : 0;
+        $centavos = get_post_meta($id, ODB_PRECO_CENTAVOS_META, true);
+        $vencido = $hora <= 0 || ($agora - $hora) >= ODB_PRECO_VALIDADE || !is_numeric($centavos) || (int) $centavos <= 0;
+        if (!$vencido) continue;
+        $tentativa = (int) get_post_meta($id, ODB_PRECO_TENTATIVA_META, true);
+        if ($tentativa > 0 && ($agora - $tentativa) < ODB_PRECO_VALIDADE) continue;
+        $precos[] = ['id'=>$id, 'loja'=>$loja, 'pagina'=>$pagina, 'link'=>$link, 'hora'=>$hora, 'id_ordem'=>$id];
+    }
+    usort($precos, static function ($a, $b) {
+        if ($a['hora'] !== $b['hora']) return $a['hora'] <=> $b['hora'];
+        return $a['id_ordem'] <=> $b['id_ordem'];
+    });
+    $precos = array_slice($precos, 0, 6);
+    foreach ($precos as &$p) unset($p['hora'], $p['id_ordem']);
+    unset($p);
+    return ['conferir'=>$fila, 'precos'=>$precos, 'barone'=>(int) get_option('odb_barone_ultimo'), 'origens'=>array_values((array) get_option('odb_origens', []))];
 }
 
 function odb_coleta_gravar(WP_REST_Request $r) {
@@ -40,8 +78,27 @@ function odb_coleta_gravar(WP_REST_Request $r) {
             }
             $foto = has_post_thumbnail($id) || empty($d['foto']) ? 0 : odb_importar_foto($id, $d['foto']);
             update_post_meta($id, '_vitrine_ofertas', wp_slash([[$a[0], $link]]));
+            if (isset($d['preco']) && is_numeric($d['preco']) && (int) $d['preco'] > 0) {
+                odb_preco_gravar($id, (int) $d['preco'], $link, (string) ($a[1] ?? ''));
+            }
+            if (function_exists('odb_auto_categorizar')) odb_auto_categorizar($id);
             odb_limpar_link($id);
             return ['ok'=>true, 'foto'=>!is_wp_error($foto)];
+        case 'preco':
+            $id = absint($d['id'] ?? 0);
+            $link = (string) ($d['link'] ?? '');
+            $pagina = (string) ($d['pagina'] ?? '');
+            if (!$id || get_post_type($id) !== 'post' || get_post_status($id) !== 'publish' || $link === '') return ['ok'=>false];
+            $linkAtual = '';
+            foreach ((array) get_post_meta($id, '_vitrine_ofertas', true) as $o) {
+                if (!empty($o[1])) { $linkAtual = (string) $o[1]; break; }
+            }
+            if ($linkAtual !== $link) return ['ok'=>false];
+            update_post_meta($id, ODB_PRECO_TENTATIVA_META, time());
+            if (isset($d['preco']) && is_numeric($d['preco']) && (int) $d['preco'] > 0) {
+                odb_preco_gravar($id, (int) $d['preco'], $link, $pagina);
+            }
+            return ['ok'=>true];
         case 'novo':
             $origem = sanitize_text_field($d['origem'] ?? '');
             $pagina = (string) ($d['pagina'] ?? '');

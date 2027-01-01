@@ -1,0 +1,6 @@
+import json
+scripts={
+0:['Sabe aqueles potes','que ficam todos iguais?','Olha essa mini impressora.','Você escreve o nome','no celular,','imprime no papel adesivo','e cola direto no pote.','E como ela é térmica,','nem precisa de cartucho.','Pra comprar,','clica no link da bio.'],
+1:['Você gosta da gema','molinha ou bem firme?','Esse ovinho aqui','vai na panela','junto com os ovos.','Conforme a água esquenta,','ele muda de cor.','Aí é só olhar a marca','do ponto que você gosta.','Quer um?','Clica no link da bio','pra comprar.'],
+6:['Suco de laranja','direto no copo?','Olha como funciona.','Você coloca a metade','da laranja,','fecha a tampa','e aperta o botão.','Ele espreme a fruta','e o suco sai aqui,','por esse biquinho.','Pra comprar o seu,','clica no link da bio.'],
+16:['Caiu café no sofá?','Olha esse bico','da extratora da Uáp.','Você borrifa,','esfrega com a escovinha','e puxa a água suja','de volta pro reservatório.','Dá pra usar também','no banco do carro.','Pra comprar a sua,','clica no link da bio.']}

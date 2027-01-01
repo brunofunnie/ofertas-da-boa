@@ -50,6 +50,7 @@ function odb_cartao($id) {
     }
     if (str_contains($ofertas[0][0] ?? '', 'busca de exemplo')) $html .= '<span class="demo">Exemplo</span>';
     $html .= odb_botao_remover($id).'</div><h3>'.($abre ? "<a $abre>".esc_html($titulo).'</a>' : esc_html($titulo)).'</h3>';
+    if (function_exists('odb_selo_produto')) $html .= odb_selo_produto($id);
     foreach ($ofertas as [$nome, $link]) {
         [$logo, $texto] = odb_loja($nome, $link);
         $html .= '<a class="loja" target="_blank" rel="sponsored noopener" href="'.esc_url($link).

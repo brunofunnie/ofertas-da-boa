@@ -1,32 +1,69 @@
-document.addEventListener('click', async event => {
-    document.querySelectorAll('.topo details[open], .ordem[open]').forEach(menu => {
-        if (!menu.contains(event.target)) menu.open = false;
-    });
-    const next = event.target.closest('.wp-block-query-pagination-next');
-    if (!next || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
-    const query = next.closest('.wp-block-query');
-    const grid = query?.querySelector('.catalogo');
-    if (!grid) return;
-    event.preventDefault();
-    if (next.ariaBusy === 'true') return;
+// Rolagem infinita. O link da próxima página continua valendo sem JavaScript e quando uma carga falha.
+const PROXIMA = '.wp-block-query-pagination-next';
+const fimDaLista = new IntersectionObserver(entradas => {
+    if (entradas.some(entrada => entrada.isIntersecting)) carregarMais(document.querySelector(PROXIMA));
+}, {rootMargin:'0px 0px 1200px'});
+
+async function carregarMais(next, peloClique = false) {
+    const grid = next?.closest('.wp-block-query')?.querySelector('.catalogo');
+    if (!grid || next.ariaBusy === 'true') return;
+    fimDaLista.unobserve(next);
+    const texto = next.textContent;
     next.ariaBusy = 'true';
+    next.textContent = 'Carregando mais produtos…';
     try {
         const response = await fetch(next.href);
         if (!response.ok) throw Error();
         const doc = new DOMParser().parseFromString(await response.text(), 'text/html');
-        const items = doc.querySelectorAll('.catalogo > li');
+        const items = [...doc.querySelectorAll('.catalogo > li')];
         if (!items.length) throw Error();
-        grid.append(...items);
-        items[0].querySelector('.loja')?.focus({preventScroll:true});
-        const following = doc.querySelector('.wp-block-query-pagination-next');
-        if (following) next.href = following.href;
-        else next.remove();
+        // Um produto publicado durante a navegação empurra os demais e repetiria cartões.
+        const id = item => item.className.match(/\bpost-\d+\b/)?.[0];
+        const vistos = new Set([...grid.children].map(id).filter(Boolean));
+        const novos = items.filter(item => !vistos.has(id(item)));
+        grid.append(...novos);
+        if (peloClique) novos[0]?.querySelector('.loja')?.focus({preventScroll:true});
+        const following = doc.querySelector(PROXIMA);
+        if (!following) return next.remove();
+        next.href = following.href;
+        fimDaLista.observe(next);
     } catch {
-        location.assign(next.href);
-    } finally {
-        next.ariaBusy = 'false';
+        // Sem nova tentativa automática: a pessoa toca no link para tentar de novo.
+        if (peloClique) location.assign(next.href);
     }
+    next.textContent = texto;
+    next.ariaBusy = 'false';
+}
+
+const primeira = document.querySelector(PROXIMA);
+if (primeira) fimDaLista.observe(primeira);
+
+document.addEventListener('click', event => {
+    document.querySelectorAll('.topo details[open], .ordem[open]').forEach(menu => {
+        if (!menu.contains(event.target)) menu.open = false;
+    });
+    const next = event.target.closest(PROXIMA);
+    if (!next || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+    if (!next.closest('.wp-block-query')?.querySelector('.catalogo')) return;
+    event.preventDefault();
+    carregarMais(next, true);
 });
+
+// O texto completo do campo de busca só aparece quando cabe; em telas estreitas, usa uma versão curta.
+const campoBusca = document.querySelector('.topo .wp-block-search__input');
+if (campoBusca) {
+    const completo = campoBusca.getAttribute('placeholder') || 'Buscar produtos, categorias ou o código do anúncio';
+    const opcoes = [completo, 'Produtos, categorias ou código', 'Buscar produtos ou código'];
+    const contexto = document.createElement('canvas').getContext('2d');
+    const ajustarBusca = () => {
+        const estilo = getComputedStyle(campoBusca);
+        contexto.font = `${estilo.fontWeight} ${estilo.fontSize} ${estilo.fontFamily}`;
+        const espaco = campoBusca.clientWidth - parseFloat(estilo.paddingLeft) - parseFloat(estilo.paddingRight);
+        campoBusca.placeholder = opcoes.find(texto => contexto.measureText(texto).width <= espaco) || opcoes[opcoes.length - 1];
+    };
+    ajustarBusca();
+    addEventListener('resize', ajustarBusca, {passive: true});
+}
 
 // Carrossel do cartão. Gira com o mouse em cima e para quando a pessoa usa as setas.
 const semMovimento = matchMedia('(prefers-reduced-motion: reduce)');
@@ -78,6 +115,7 @@ let janela;
 function criarJanela() {
     janela = document.createElement('dialog');
     janela.className = 'ampliada';
+    janela.tabIndex = -1;
     janela.innerHTML = `<button type="button" class="fechar" aria-label="Fechar">×</button>
         <div class="miniaturas"></div>
         <div class="palco"><img alt="">
@@ -133,5 +171,6 @@ document.addEventListener('click', event => {
     janela.querySelector('h2').textContent = cartao.querySelector('h3').textContent;
     janela.querySelector('.lojas').replaceChildren(...[...cartao.querySelectorAll('.loja')].map(loja => loja.cloneNode(true)));
     janela.showModal();
+    janela.focus({preventScroll:true});
     mostrarFoto(fotos.indexOf(foto));
 });

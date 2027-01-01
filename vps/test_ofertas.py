@@ -49,6 +49,20 @@ class Ofertas(unittest.TestCase):
             ofertas.destaque_ml(self.link,self.pagina,config)
 
     @patch('ofertas.ler_pagina')
+    def test_destaque_generico(self, ler):
+        ler.return_value = dict(statusCode=200, finalUrl='https://pt.aliexpress.com/item/1.html',
+            metadata=dict(openGraph=dict(image='//ae-pic-a1.aliexpress-media.com/kf/a.jpg', title='Produto X'),
+                          jsonLd=[dict(offers=dict(price='12.34', priceCurrency='BRL'))]),
+            extracted=dict(precos_meta=['R$ 1.234,56'], precos=[]))
+        d = ofertas.destaque_generico(ofertas.ALI, 'https://www.aliexpress.com/item/1.html', 'https://s.click/x', {})
+        self.assertEqual(d['foto'], 'https://ae-pic-a1.aliexpress-media.com/kf/a.jpg')
+        self.assertEqual(d['valor'], Decimal('1234.56'))
+        self.assertEqual(d['titulo'], 'Produto X')
+        ler.return_value['extracted']['precos_meta'] = []
+        d = ofertas.destaque_generico(ofertas.ALI, 'https://www.aliexpress.com/item/1.html', 'https://s.click/x', {})
+        self.assertEqual(d['valor'], Decimal('12.34'))
+
+    @patch('ofertas.ler_pagina')
     def test_anuncio_exato(self, ler):
         base = 'https://www.mercadolivre.com.br/'
         ler.return_value = dict(statusCode=200,finalUrl=base+'gz/account-verification?go='
@@ -77,8 +91,8 @@ class Ofertas(unittest.TestCase):
         def conferir(loja, pagina, link='https://meli.la/a'):
             return ofertas.conferir_link(loja,pagina,link,{})
         with patch('ofertas.destaque_ml') as destaque:
-            destaque.return_value = {'etiqueta':'ofertasdaboa','foto':'f'}
-            self.assertEqual(conferir(ofertas.ML,self.pagina),('','f'))
+            destaque.return_value = {'etiqueta':'ofertasdaboa','foto':'f','valor':Decimal('12.34')}
+            self.assertEqual(conferir(ofertas.ML,self.pagina),('','f',Decimal('12.34')))
             destaque.return_value = {'etiqueta':'outra','foto':'f'}
             self.assertIn('etiqueta',conferir(ofertas.ML,self.pagina)[0])
             destaque.return_value = None
@@ -91,6 +105,17 @@ class Ofertas(unittest.TestCase):
                 self.assertIn(motivo,resultado) if motivo else self.assertEqual(resultado,'')
         self.assertIn('sua conta',conferir(ofertas.SHOPEE,pagina,pagina)[0])
         self.assertIn('sua conta',conferir(ofertas.SHOPEE,pagina,'https://example.com/x')[0])
+
+    def test_preco(self):
+        import coleta
+        item = {'id':2,'loja':ofertas.ML,'pagina':self.pagina,'link':self.link}
+        with patch('ofertas.conferir_link',return_value=('','f',Decimal('12.345'))):
+            self.assertEqual(coleta.conferir(item)['preco'],1235)
+        with patch('ofertas.conferir_link',return_value=('','f',Decimal('33.99'))):
+            r = coleta.atualizar_preco(item)
+            self.assertEqual((r['acao'],r['preco']),('preco',3399))
+        with patch('ofertas.conferir_link',return_value=('ruim','',None)):
+            self.assertIsNone(coleta.atualizar_preco(item)['preco'])
 
     def test_falha_temporaria(self):
         import coleta

@@ -5,6 +5,7 @@ defined('ABSPATH') || exit;
 const ODB_ICONES = [
     'edit'=>'edit', 'inline hide-if-no-js'=>'admin-generic', 'trash'=>'trash', 'untrash'=>'undo', 'delete'=>'dismiss',
     'publicar'=>'yes-alt', 'trocar'=>'update', 'pausado'=>'controls-pause', 'foto'=>'format-image', 'guardar'=>'saved',
+    'copiar'=>'admin-page',
 ];
 
 function odb_icone($chave, $texto) {
@@ -38,12 +39,16 @@ add_filter('manage_post_posts_columns', static function ($colunas) {
     foreach ($colunas as $chave => $nome) {
         if ($chave === 'title') $novas['odb_foto'] = 'Foto';
         $novas[$chave] = $nome;
-        if ($chave === 'title') $novas['odb_loja'] = 'Loja';
+        if ($chave === 'title') {
+            $novas['odb_codigo'] = 'Código';
+            $novas['odb_loja'] = 'Loja';
+        }
     }
     return $novas;
 });
 add_action('manage_post_posts_custom_column', static function ($coluna, $id) {
     if ($coluna === 'odb_foto') echo get_the_post_thumbnail($id, 'thumbnail') ?: '<span aria-hidden="true">—</span><span class="screen-reader-text">Sem foto</span>';
+    if ($coluna === 'odb_codigo') odb_codigo_campo($id);
     if ($coluna === 'odb_loja') foreach ((array) get_post_meta($id, '_vitrine_ofertas', true) as $o) if (!empty($o[1])) echo odb_logo($o[1]);
 }, 10, 2);
 
@@ -73,7 +78,18 @@ function odb_estilo() {
         .odb-logo{display:inline-flex}.odb-logo img{width:28px;height:28px;object-fit:contain}
         .column-odb_foto{width:60px}.column-odb_foto img{width:48px;height:48px;object-fit:contain;background:#fff;border-radius:4px;display:block}
         .column-odb_loja{width:70px}
+        .column-odb_codigo{width:175px}
+        .odb-codigo-wrap{display:flex;align-items:center;gap:4px;flex-wrap:wrap}
+        .odb-codigo-wrap .odb-codigo{width:108px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;text-align:center;padding-left:4px;padding-right:4px}
+        .odb-codigo-wrap .odb-codigo-copiar{display:inline-flex;align-items:center;justify-content:center;padding:4px;border:0;border-radius:4px;background:none;color:#646970;cursor:pointer}
+        .odb-codigo-wrap .odb-codigo-copiar:hover,.odb-codigo-wrap .odb-codigo-copiar:focus-visible{background:#e5e9f0;color:var(--wp-admin-theme-color,#2271b1)}
+        .odb-codigo-wrap .odb-codigo-copiar .dashicons{font-size:18px;width:18px;height:18px}
+        .odb-codigo-msg{display:block;font-size:12px;line-height:1.3;color:#2271b1}
+        .odb-codigo-msg:empty{display:none}
+        .odb-codigo-msg.erro{color:#b32d2e}
         @media(max-width:782px){.wp-list-table tr td.column-odb_foto::before{display:none!important}
+            .wp-list-table tr:not(.no-items) td.column-odb_codigo{display:block!important;padding:4px 10px 12px 50px!important}
+            .wp-list-table tr:not(.no-items) td.column-odb_codigo::before{content:"Código";display:block;font-size:11px;line-height:1.4;color:#646970}
             .wp-list-table .row-actions .dashicons{font-size:22px;width:22px;height:22px}
             .wp-list-table .row-actions :is(a,button){padding:9px}}
     </style>

@@ -36,10 +36,10 @@ class Odb_Lista extends WP_List_Table {
 
     public function prepare_items() {
         $itens = $this->abas[$this->aba];
-        $busca = remove_accents(mb_strtolower(trim(wp_unslash((string) ($_GET['s'] ?? '')))));
+        $busca = trim(wp_unslash((string) ($_GET['s'] ?? '')));
         if ($busca !== '') {
-            $itens = array_values(array_filter($itens, static fn($p) => str_contains(
-                remove_accents(mb_strtolower($p->post_title.' '.get_post_meta($p->ID, '_odb_origem', true))), $busca)));
+            $itens = array_values(array_filter($itens, static fn($p) => odb_busca_corresponde(
+                $p->post_title.' '.get_post_meta($p->ID, '_odb_origem', true).' '.odb_codigo($p->ID), $busca)));
         }
         if (($_GET['orderby'] ?? '') === 'title') {
             usort($itens, static fn($a, $b) => strcasecmp(remove_accents($a->post_title), remove_accents($b->post_title)));
@@ -54,7 +54,7 @@ class Odb_Lista extends WP_List_Table {
     }
 
     public function get_columns() {
-        return ['cb'=>'<input type="checkbox">'] + ($this->aba === 'prontos' ? ['odb_foto'=>'Foto'] : []) + ['title'=>'Título']
+        return ['cb'=>'<input type="checkbox">'] + ($this->aba === 'prontos' ? ['odb_foto'=>'Foto'] : []) + ['title'=>'Título', 'odb_codigo'=>'Código']
             + ($this->aba === 'sem' ? ['motivo'=>'Motivo'] : ['odb_loja'=>$this->aba === 'prontos' ? 'Link' : 'Anúncio'])
             + ['origem'=>'Origem'] + match (true) { $this->eh_loja() => ['link'=>'Seu link'], $this->aba === 'sem' => ['link'=>'Novo anúncio'], default => [] };
     }
@@ -104,6 +104,10 @@ class Odb_Lista extends WP_List_Table {
 
     protected function column_title($p) {
         echo '<strong><a class="row-title" href="'.esc_url(get_edit_post_link($p->ID)).'">'.esc_html(get_the_title($p)).'</a></strong>';
+    }
+
+    protected function column_odb_codigo($p) {
+        odb_codigo_campo($p->ID);
     }
 
     protected function column_odb_foto($p) {
